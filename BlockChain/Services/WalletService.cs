@@ -13,6 +13,7 @@ namespace BlockChain.Services
             var publicKey = ecdsa.ExportSubjectPublicKeyInfo();
             var address = GetAddress(publicKey);
 
+            // Правильний порядок: publicKey, потім privateKey
             return new Wallet(name, address, publicKey, privateKey);
         }
 

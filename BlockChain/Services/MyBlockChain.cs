@@ -12,7 +12,7 @@ namespace BlockChain
 
         public List<Block> Chain { get; set; }
 
-        private readonly HashService _hashingService;
+        private readonly HashingService _hashingService;
         private readonly MiningService _miningService;
         private readonly WalletService _walletService;
         public readonly decimal _targetBlockTime = 2;
@@ -21,12 +21,13 @@ namespace BlockChain
         public MyBlockChain()
         {
             Chain = new List<Block>();
-            _hashingService = new HashService();
+            _hashingService = new HashingService();
             _miningService = new MiningService();
             _walletService = new WalletService();
             AddGenesisBlock();
         }
 
+        // Створення першого блоку
         private void AddGenesisBlock()
         {
             var genesisBlock = new Block
@@ -36,14 +37,14 @@ namespace BlockChain
                 Author = "System",
                 PrevHash = "0",
                 TimeStamp = DateTime.UtcNow,
-                DifficultyAtMining = _difficulty,
-                Difficulty = _difficulty
+                DifficultyAtMining = _difficulty
             };
 
             _miningService.MineBlock(genesisBlock, _difficulty);
             Chain.Add(genesisBlock);
         }
 
+        // Додавання блоку з транзакціями
         public void AddBlock(List<Transaction> transactions, string author, string data)
         {
             var lastBlock = Chain[Chain.Count - 1];
@@ -56,8 +57,7 @@ namespace BlockChain
                 Transactions = transactions ?? new List<Transaction>(),
                 PrevHash = lastBlock.Hash,
                 TimeStamp = DateTime.UtcNow,
-                DifficultyAtMining = _difficulty,
-                Difficulty = _difficulty
+                DifficultyAtMining = _difficulty
             };
 
             _miningService.MineBlock(newBlock, _difficulty);
@@ -66,6 +66,7 @@ namespace BlockChain
             AdjustDifficulty();
         }
 
+        // Автоматична зміна складності
         private void AdjustDifficulty()
         {
             var recentBlock = Chain
@@ -90,6 +91,7 @@ namespace BlockChain
             }
         }
 
+        // Історія складності майнінгу
         public void PrintDifficultyHistory()
         {
             foreach (var block in Chain)
@@ -102,23 +104,27 @@ namespace BlockChain
             }
         }
 
+        // Перевірка правильності блокчейна
         public bool IsChainValid()
         {
             for (int i = 0; i < Chain.Count; i++)
             {
                 var currentBlock = Chain[i];
 
+                // Перевірка хешу
                 if (currentBlock.Hash != _hashingService.ComputerBlockHash(currentBlock))
                 {
                     return false;
                 }
 
+                // Перевірка складності
                 var target = new string('0', currentBlock.DifficultyAtMining);
                 if (!currentBlock.Hash.StartsWith(target))
                 {
                     return false;
                 }
 
+                // Перевірка зв'язку з попереднім блоком
                 if (i > 0)
                 {
                     var previousBlock = Chain[i - 1];
