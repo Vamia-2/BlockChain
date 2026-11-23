@@ -1,4 +1,6 @@
-﻿
+﻿using System;
+using System.Collections.Generic;
+
 namespace BlockChain.Models
 {
     public class Block
@@ -27,10 +29,16 @@ namespace BlockChain.Models
         // Лічильник майнінгу
         public long Nonce { get; set; }
 
-        // Тривалість майнінгу
+        // Тривалість майнінгу (у секундах)
         public decimal MiningDuraction { get; set; }
 
-        // Складність майнінгу
+        // Тривалість майнінгу (у мілісекундах)
+        public double MiningTimeMs { get; set; }
+
+        // Складність під час майнінгу
         public int DifficultyAtMining { get; set; }
+
+        // Поточна/задана складність блоку
+        public int Difficulty { get; set; }
     }
 }

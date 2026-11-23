@@ -1,31 +1,37 @@
-﻿
+﻿using System;
+using BlockChain.Models;
+
 namespace BlockChain
 {
     public class DisplayService
     {
         public void DisplayChain(MyBlockChain blockChain)
         {
-            Console.WriteLine("\n========== BLOCKCHAIN ==========");
+            Console.WriteLine("\n========== BLOCKCHAIN ==========\n");
 
             foreach (var block in blockChain.Chain)
             {
                 Console.WriteLine($"Index: {block.Index}");
                 Console.WriteLine($"Author: {block.Author}");
-                Console.WriteLine($"Hash: {block.Hash}");
                 Console.WriteLine($"Data: {block.Data}");
+                Console.WriteLine($"Hash: {block.Hash}");
                 Console.WriteLine($"PrevHash: {block.PrevHash}");
-                Console.WriteLine($"TimeStamp: {block.TimeStamp}");
+                Console.WriteLine($"TimeStamp: {block.TimeStamp:O}");
                 Console.WriteLine($"Nonce: {block.Nonce}");
+                Console.WriteLine($"Mining Duration: {block.MiningDuraction} seconds");
+                Console.WriteLine($"Difficulty: {block.DifficultyAtMining}");
 
-                Console.WriteLine(
-                    $"Mining Duration: {block.MiningDuraction} seconds"
-                );
+                if (block.Transactions != null && block.Transactions.Count > 0)
+                {
+                    Console.WriteLine("Transactions:");
 
-                Console.WriteLine(
-                    $"Difficulty: {block.DifficultyAtMining}"
-                );
+                    foreach (var transaction in block.Transactions)
+                    {
+                        Console.WriteLine($"  - {transaction}");
+                    }
+                }
 
-                Console.WriteLine(new string('-', 40));
+                Console.WriteLine(new string('-', 50));
             }
         }
     }

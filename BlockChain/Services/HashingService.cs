@@ -1,30 +1,29 @@
 ﻿using System;
-using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
-using System.Threading.Tasks;
 using BlockChain.Models;
 
-namespace BlockChain
+namespace BlockChain.Services
 {
-    public class HashingService
+    public class HashService
     {
+        public string ComputeBlockHash(Block block, long nonce)
+        {
+            var stringTransactionRaw = string.Concat(
+                (block.Transactions ?? Enumerable.Empty<Transaction>()).Select(t => t.ToRawString())
+            );
+
+            int diff = block.DifficultyAtMining > 0 ? block.DifficultyAtMining : block.Difficulty;
+
+            string raw = $"{block.Index}|{block.PrevHash}|{block.TimeStamp:O}|{block.Data}|{block.Author}|{stringTransactionRaw}|{diff}|{nonce}";
+            byte[] bytes = SHA256.HashData(Encoding.UTF8.GetBytes(raw));
+            return Convert.ToHexString(bytes).ToLowerInvariant();
+        }
+
         public string ComputerBlockHash(Block block)
         {
-            var stringTransactionRaw = string.Concat(block.Transactions.Select(t => t.ToRawString()));
-
-            var blockData = $"{block.Index}{block.PrevHash}{block.TimeStamp}{block.Data}{block.Author}{stringTransactionRaw}{block.Nonce}{block.DifficultyAtMining}";
-            return ComputerHash(blockData);
-        }
-        private string ComputerHash(string input)
-        {
-            using (var sha256 = SHA256.Create())
-            {
-                var bytes = Encoding.UTF8.GetBytes(input);
-                var hashBytes = sha256.ComputeHash(bytes);
-                return BitConverter.ToString(hashBytes).Replace("-", "").ToLower();
-            }
+            return ComputeBlockHash(block, block.Nonce);
         }
     }
 }
