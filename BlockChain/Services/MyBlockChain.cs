@@ -1,71 +1,353 @@
-﻿//using BlockChain.Models;
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using BlockChain.Models;
+using BlockChain.Services;
 
 namespace BlockChain
 {
     public class MyBlockChain
     {
-        public List<Block> Chain { get; } = new();
+        private int _difficulty = 1;
 
-        // Рівень 1: додавання блоку
-        public void AddBlock(string data)
+        public List<Block> Chain { get; set; }
+
+        private readonly HashingService _hashingService;
+        private readonly MiningService _miningService;
+        private readonly WalletService _walletService;
+        private readonly TransactionService _transactionService;
+        public readonly decimal _targetBlockTime = 2;
+        public readonly int _adjustEveryNBlocks = 2;
+
+        public MyBlockChain()
         {
-            var block = new Block
+            Chain = new List<Block>();
+            _hashingService = new HashingService();
+            _miningService = new MiningService();
+            _walletService = new WalletService();
+            _transactionService = new TransactionService();
+            AddGenesisBlock();
+        }
+
+        // Створення першого блоку
+        private void AddGenesisBlock()
+        {
+            var genesisBlock = new Block
             {
-                Index = Chain.Count,
-                Data = data,
+                Index = 0,
+                Data = "Genesis Block",
+                Author = "System",
+                PrevHash = "0",
                 TimeStamp = DateTime.UtcNow,
-                PreviousHash = Chain.Count == 0 ? "0" : Chain[^1].Hash
+                DifficultyAtMining = _difficulty
             };
-            block.Hash = block.ComputeHash();
-            Chain.Add(block);
+
+            _miningService.MineBlock(genesisBlock, _difficulty);
+            Chain.Add(genesisBlock);
         }
 
-        // Рівень 1: вивід усього ланцюга
-        public void PrintChain()
+        // Додавання блоку з транзакціями
+        public void AddBlock(List<Transaction> transactions, string author, string data)
         {
-            Console.WriteLine("\n========== BLOCKCHAIN ==========");
+            var lastBlock = Chain[Chain.Count - 1];
+
+            var newBlock = new Block
+            {
+                Index = lastBlock.Index + 1,
+                Data = data,
+                Author = author,
+                Transactions = transactions ?? new List<Transaction>(),
+                PrevHash = lastBlock.Hash,
+                TimeStamp = DateTime.UtcNow,
+                DifficultyAtMining = _difficulty
+            };
+
+            _miningService.MineBlock(newBlock, _difficulty);
+            Chain.Add(newBlock);
+
+            AdjustDifficulty();
+        }
+
+        // Автоматична зміна складності
+        private void AdjustDifficulty()
+        {
+            var recentBlock = Chain
+                .Where(b => b.Index > 0)
+                .TakeLast(_adjustEveryNBlocks)
+                .ToList();
+
+            if (recentBlock.Count == 0)
+                return;
+
+            var avgTime = recentBlock.Average(b => b.MiningDuraction);
+
+            if (avgTime < _targetBlockTime)
+            {
+                _difficulty++;
+                Console.WriteLine($"Difficulty increased to {_difficulty}");
+            }
+            else if (avgTime > _targetBlockTime)
+            {
+                _difficulty = Math.Max(1, _difficulty - 1);
+                Console.WriteLine($"Difficulty decreased to {_difficulty}");
+            }
+        }
+
+        // Історія складності майнінгу
+        public void PrintDifficultyHistory()
+        {
             foreach (var block in Chain)
-                block.Print();
+            {
+                Console.WriteLine($"Block Index: {block.Index}");
+                Console.WriteLine($"  - Difficulty: {block.DifficultyAtMining}");
+                Console.WriteLine($"  - Attempts (Nonce): {block.Nonce}");
+                Console.WriteLine($"  - Mining Duration: {block.MiningDuraction} seconds");
+                Console.WriteLine(new string('-', 40));
+            }
         }
 
-        // Рівень 2: пошук за Index
-        public Block? FindByIndex(int index) =>
-            Chain.FirstOrDefault(b => b.Index == index);
-
-        // Рівень 2: пошук за текстом у Data
-        public List<Block> SearchByData(string text) =>
-            Chain.Where(b => b.Data.Contains(text, StringComparison.OrdinalIgnoreCase))
-                 .ToList();
-
-        // Рівень 3: перевірка; повертає номер першого неправильного блоку
-        public bool IsValid(out int firstInvalidIndex)
+        // Перевірка правильності блокчейна
+        public bool IsChainValid()
         {
-            firstInvalidIndex = -1;
-
             for (int i = 0; i < Chain.Count; i++)
             {
-                var current = Chain[i];
+                var currentBlock = Chain[i];
 
-                // Перевірка Hash
-                if (current.Hash != current.ComputeHash())
+                // Перевірка хешу
+                if (currentBlock.Hash != _hashingService.ComputerBlockHash(currentBlock))
                 {
-                    firstInvalidIndex = current.Index;
                     return false;
                 }
 
-                // Перевірка зв'язку через PreviousHash
-                var expectedPrev = i == 0 ? "0" : Chain[i - 1].Hash;
-                if (current.PreviousHash != expectedPrev)
+                // Перевірка складності
+                var target = new string('0', currentBlock.DifficultyAtMining);
+                if (!currentBlock.Hash.StartsWith(target))
                 {
-                    firstInvalidIndex = current.Index;
                     return false;
+                }
+
+                // Перевірка зв'язку з попереднім блоком
+                if (i > 0)
+                {
+                    var previousBlock = Chain[i - 1];
+
+                    if (currentBlock.PrevHash != previousBlock.Hash)
+                    {
+                        return false;
+                    }
+
+                    if (currentBlock.Index != previousBlock.Index + 1)
+                    {
+                        return false;
+                    }
+                }
+                else
+                {
+                    if (currentBlock.PrevHash != "0")
+                    {
+                        return false;
+                    }
                 }
             }
 
             return true;
         }
+
+        // ================= АУДИТ БЛОКЧЕЙНА =================
+        // Повна перевірка ланцюга: для кожної проблеми повертається номер блоку та причина.
+        public AuditReport AuditBlockchain()
+        {
+            var report = new AuditReport { BlockCount = Chain.Count };
+
+            // Transaction Id -> номер блоку, де він зустрівся вперше
+            var seenTransactionIds = new Dictionary<string, int>();
+            // Кількість операцій на користувача (адресу)
+            var operations = new Dictionary<string, int>();
+
+            for (int i = 0; i < Chain.Count; i++)
+            {
+                var block = Chain[i];
+                var transactions = block.Transactions ?? new List<Transaction>();
+
+                // 1. Індекс блоку
+                if (block.Index != i)
+                {
+                    report.Issues.Add(new AuditIssue
+                    {
+                        BlockIndex = block.Index,
+                        Reason = $"Невірний Index: очікувався {i}, у блоці {block.Index}."
+                    });
+                }
+
+                // 2. Hash блоку (перерахунок)
+                var recalculated = _hashingService.ComputerBlockHash(block);
+                if (block.Hash != recalculated)
+                {
+                    report.Issues.Add(new AuditIssue
+                    {
+                        BlockIndex = block.Index,
+                        Reason = $"Hash не збігається з вмістом блоку (збережений: {Short(block.Hash)}, " +
+                                 $"перерахований: {Short(recalculated)}). Дані блоку змінено."
+                    });
+                }
+
+                // 3. Складність (proof-of-work)
+                if (!block.Hash.StartsWith(new string('0', block.DifficultyAtMining)))
+                {
+                    report.Issues.Add(new AuditIssue
+                    {
+                        BlockIndex = block.Index,
+                        Reason = $"Hash не відповідає складності майнінгу ({block.DifficultyAtMining} нулів на початку)."
+                    });
+                }
+
+                // 4. PreviousHash
+                if (i == 0)
+                {
+                    if (block.PrevHash != "0")
+                    {
+                        report.Issues.Add(new AuditIssue
+                        {
+                            BlockIndex = block.Index,
+                            Reason = $"У genesis-блоку PrevHash має бути \"0\", а не \"{Short(block.PrevHash)}\"."
+                        });
+                    }
+                }
+                else if (block.PrevHash != Chain[i - 1].Hash)
+                {
+                    report.Issues.Add(new AuditIssue
+                    {
+                        BlockIndex = block.Index,
+                        Reason = $"PreviousHash ({Short(block.PrevHash)}) не збігається з Hash блоку #{Chain[i - 1].Index} " +
+                                 $"({Short(Chain[i - 1].Hash)}). Ланцюг розірвано."
+                    });
+                }
+
+                // 5. Транзакції
+                foreach (var tx in transactions)
+                {
+                    report.TransactionCount++;
+
+                    if (!tx.IsCoinbase)
+                    {
+                        report.TotalAmount += tx.Amount;
+                        Count(operations, tx.From);
+                        if (tx.To != tx.From) Count(operations, tx.To);
+                    }
+
+                    // 5a. Валідність транзакції
+                    var (isValid, error) = ValidateTransactionForAudit(tx);
+                    if (!isValid)
+                    {
+                        report.Issues.Add(new AuditIssue
+                        {
+                            BlockIndex = block.Index,
+                            Reason = $"Невалідна транзакція {tx.Id}: {error}"
+                        });
+                    }
+
+                    // 5b. Повторний Transaction Id
+                    if (seenTransactionIds.TryGetValue(tx.Id, out var firstBlock))
+                    {
+                        var where = firstBlock == block.Index
+                            ? "у цьому ж блоці"
+                            : $"раніше вже був у блоці #{firstBlock}";
+                        report.Issues.Add(new AuditIssue
+                        {
+                            BlockIndex = block.Index,
+                            Reason = $"Дубльований Transaction Id {tx.Id} ({where})."
+                        });
+                    }
+                    else
+                    {
+                        seenTransactionIds[tx.Id] = block.Index;
+                    }
+                }
+            }
+
+            // Користувач (або користувачі за рівної кількості) з найбільшою кількістю операцій
+            if (operations.Count > 0)
+            {
+                report.TopUserOperations = operations.Values.Max();
+                report.TopUsers = operations
+                    .Where(kv => kv.Value == report.TopUserOperations)
+                    .Select(kv => kv.Key)
+                    .OrderBy(k => k)
+                    .ToList();
+            }
+
+            PrintAuditReport(report);
+            return report;
+        }
+
+        private (bool isValid, string error) ValidateTransactionForAudit(Transaction tx)
+        {
+            if (string.IsNullOrWhiteSpace(tx.Id))
+                return (false, "відсутній Transaction Id.");
+
+            // Coinbase-транзакція не має підпису та публічного ключа
+            if (tx.IsCoinbase)
+            {
+                if (tx.From != "COINBASE")
+                    return (false, "coinbase-транзакція має відправника, відмінного від COINBASE.");
+                if (string.IsNullOrWhiteSpace(tx.To))
+                    return (false, "не вказано адресу отримувача.");
+                if (tx.Amount <= 0)
+                    return (false, $"сума має бути більшою за нуль (Amount = {tx.Amount}).");
+                return (true, string.Empty);
+            }
+
+            var (isValid, error) = _transactionService.ValidateTransaction(tx);
+            if (!isValid)
+            {
+                // Пояснюємо типову причину: підпис створено для іншої суми / даних
+                if (error == "Invalid signature.")
+                    return (false, "підпис недійсний - дані транзакції (наприклад, Amount) змінено після підписання.");
+                return (false, error);
+            }
+
+            // Адреса відправника має відповідати його публічному ключу
+            if (!_walletService.AddressMatchesPublicKey(tx.From, tx.PublicKey))
+                return (false, "адреса відправника не відповідає публічному ключу.");
+
+            return (true, string.Empty);
+        }
+
+        private void PrintAuditReport(AuditReport report)
+        {
+            Console.WriteLine("\n========== BLOCKCHAIN AUDIT ==========");
+
+            if (report.IsValid)
+            {
+                Console.WriteLine("Порушень не виявлено.");
+            }
+            else
+            {
+                Console.WriteLine($"Виявлено проблем: {report.Issues.Count}");
+                foreach (var issue in report.Issues)
+                    Console.WriteLine($"  [!] {issue}");
+            }
+
+            Console.WriteLine($"Кількість блоків:            {report.BlockCount}");
+            Console.WriteLine($"Загальна кількість транзакцій: {report.TransactionCount}");
+            Console.WriteLine($"Загальна сума переказів:     {report.TotalAmount}");
+
+            if (report.TopUsers.Count == 0)
+                Console.WriteLine("Найактивніший користувач:    немає операцій");
+            else
+                Console.WriteLine($"Найактивніший користувач:    {string.Join(", ", report.TopUsers)} " +
+                                  $"({report.TopUserOperations} операцій)");
+
+            Console.WriteLine($"Результат перевірки:         {(report.IsValid ? "BLOCKCHAIN VALID" : "BLOCKCHAIN INVALID")}");
+        }
+
+        private static void Count(Dictionary<string, int> map, string key)
+        {
+            if (string.IsNullOrEmpty(key)) return;
+            map[key] = map.TryGetValue(key, out var c) ? c + 1 : 1;
+        }
+
+        private static string Short(string? hash) =>
+            string.IsNullOrEmpty(hash) ? "<порожньо>" : (hash.Length > 12 ? hash[..12] + "..." : hash);
     }
 }

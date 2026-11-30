@@ -1,93 +1,112 @@
 ﻿using BlockChain;
+using BlockChain.Models;
+using BlockChain.Services;
 
-var blockChain = new MyBlockChain();
+Console.OutputEncoding = System.Text.Encoding.UTF8;
+Console.InputEncoding = System.Text.Encoding.UTF8;
+
+var blockChainService = new MyBlockChain();
+var displayService = new DisplayService();
+var transactionService4 = new TransactionService();
+var tempListTransaction = new List<Transaction>();
+var walletService = new WalletService();
+
+var bobwallet = walletService.CreateWallet("Bob");
+var alicewallet = walletService.CreateWallet("Alice");
+var charliewallet = walletService.CreateWallet("Charlie");
 
 while (true)
 {
     Console.WriteLine("\n========== BLOCKCHAIN MENU ==========");
-    Console.WriteLine("--- Рівень 1: Створення ланцюга ---");
-    Console.WriteLine("1. Додати 5 блоків з подіями");
-    Console.WriteLine("2. Додати свій блок");
-    Console.WriteLine("3. Вивести весь ланцюг");
-    Console.WriteLine("--- Рівень 2: Blockchain Explorer ---");
-    Console.WriteLine("4. Пошук блоку за Index");
-    Console.WriteLine("5. Пошук подій за текстом у Data");
-    Console.WriteLine("--- Рівень 3: Перевірка безпеки ---");
-    Console.WriteLine("6. Перевірити блокчейн (IsValid)");
-    Console.WriteLine("7. Змінити Data у другому блоці");
-    Console.WriteLine("0. Вихід");
-    Console.Write("\nОберіть пункт: ");
+    Console.WriteLine("1. Add Block");
+    Console.WriteLine("2. Display Chain");
+    Console.WriteLine("3. Validate Chain");
+    Console.WriteLine("4. Add 20 Blocks");
+    Console.WriteLine("5. Exit");
+    Console.WriteLine("6. Print Difficulty History");
+    Console.WriteLine("7. Add Transaction Block");
+    Console.WriteLine("8. Audit Blockchain");
+    Console.WriteLine("9. Tamper test (змінити Amount і запустити аудит)");
+    Console.Write("\nChoose option: ");
+    var enter = Console.ReadLine();
 
-    switch (Console.ReadLine())
+    switch (enter)
     {
         case "1":
-            blockChain.AddBlock("User registered: Alice");
-            blockChain.AddBlock("Purchase: Alice bought a laptop for 1200 USD");
-            blockChain.AddBlock("Transfer: Alice sent 50 USD to Bob");
-            blockChain.AddBlock("User registered: Charlie");
-            blockChain.AddBlock("Purchase: Charlie bought headphones for 80 USD");
-            Console.WriteLine("Додано 5 блоків.");
+            Console.Write("Enter author: ");
+            string author = Console.ReadLine() ?? "Unknown";
+
+            blockChainService.AddBlock(
+                new List<Transaction>(tempListTransaction),
+                author,
+                "Transaction block"
+            );
+            tempListTransaction.Clear();
+            Console.WriteLine("Block added successfully!");
             break;
 
         case "2":
-            Console.Write("Введіть Data: ");
-            var data = Console.ReadLine() ?? "";
-            blockChain.AddBlock(data);
-            Console.WriteLine("Блок додано.");
+            displayService.DisplayChain(blockChainService);
             break;
 
         case "3":
-            blockChain.PrintChain();
+            bool isValid = blockChainService.IsChainValid();
+            Console.WriteLine($"Is blockchain valid? {isValid}");
             break;
 
         case "4":
-            Console.Write("Введіть Index: ");
-            if (int.TryParse(Console.ReadLine(), out int index))
+            Console.Write("Enter author: ");
+            string batchAuthor = Console.ReadLine() ?? "Unknown";
+
+            for (int i = 0; i < 20; i++)
             {
-                var block = blockChain.FindByIndex(index);
-                if (block == null)
-                    Console.WriteLine("Блок не знайдено.");
-                else
-                    block.Print();
+                blockChainService.AddBlock(
+                    new List<Transaction>(),
+                    batchAuthor,
+                    $"Block {i + 1} Data"
+                );
             }
-            else
-            {
-                Console.WriteLine("Некоректне число.");
-            }
+
+            Console.WriteLine("20 blocks added successfully!");
             break;
 
         case "5":
-            Console.Write("Введіть текст для пошуку: ");
-            var query = Console.ReadLine() ?? "";
-            var results = blockChain.SearchByData(query);
-            Console.WriteLine($"Знайдено блоків: {results.Count}");
-            foreach (var b in results)
-                b.Print();
-            break;
+            Console.WriteLine("Goodbye!");
+            return;
 
         case "6":
-            if (blockChain.IsValid(out int badIndex))
-                Console.WriteLine("Blockchain is valid.");
-            else
-                Console.WriteLine($"Blockchain is CORRUPTED. First invalid block: {badIndex}");
+            blockChainService.PrintDifficultyHistory();
+            Console.WriteLine("\nPress Enter to continue...");
+            Console.ReadLine();
             break;
 
         case "7":
-            if (blockChain.Chain.Count < 2)
-            {
-                Console.WriteLine("Спочатку додайте блоки (пункт 1).");
-                break;
-            }
-            blockChain.Chain[1].Data = "Purchase: Alice bought a laptop for 1 USD";
-            Console.WriteLine("Data у другому блоці змінено. Тепер виконайте пункт 6.");
+            var tx = transactionService4.CreateTransaction(
+                alicewallet.Address,
+                bobwallet.Address,
+                10,
+                alicewallet
+            );
+            tempListTransaction.Add(tx);
+            Console.WriteLine($"Transaction added ({tempListTransaction.Count} pending).");
             break;
 
-        case "0":
-            Console.WriteLine("Бувайте!");
-            return;
+        case "8":
+            blockChainService.AuditBlockchain();
+            break;
 
-        default:
-            Console.WriteLine("Невідомий пункт меню.");
+        case "9":
+            // Знаходимо перший блок, що містить транзакцію, і змінюємо Amount
+            var targetBlock = blockChainService.Chain.FirstOrDefault(b => b.Transactions.Count > 0);
+            if (targetBlock == null)
+            {
+                Console.WriteLine("Немає блоків з транзакціями. Спершу: 7 (додати транзакцію), потім 1 (додати блок).");
+                break;
+            }
+            var targetTx = targetBlock.Transactions[0];
+            Console.WriteLine($"Змінюємо Amount транзакції {targetTx.Id} у блоці #{targetBlock.Index}: {targetTx.Amount} -> 9999");
+            targetTx.Amount = 9999;
+            blockChainService.AuditBlockchain();
             break;
     }
 }
