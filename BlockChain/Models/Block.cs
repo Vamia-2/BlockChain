@@ -1,35 +1,33 @@
-﻿namespace BlockChain.Models
+﻿using System;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace BlockChain
 {
     public class Block
     {
-        // Номер блоку в ланцюжку
         public int Index { get; set; }
-
-        // Хеш поточного блоку
+        public string Data { get; set; } = "";
+        public DateTime TimeStamp { get; set; }
+        public string PreviousHash { get; set; } = "";
         public string Hash { get; set; } = "";
 
-        // Дані блоку
-        public string Data { get; set; } = "";
+        // Обчислення хешу з усіх полів блоку (крім самого Hash)
+        public string ComputeHash()
+        {
+            var raw = $"{Index}|{TimeStamp:O}|{Data}|{PreviousHash}";
+            var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(raw));
+            return Convert.ToHexString(bytes).ToLower();
+        }
 
-        // Автор запису
-        public string Author { get; set; } = "Unknown";
-
-        // Список транзакцій
-        public List<Transaction> Transactions { get; set; } = new();
-
-        // Хеш попереднього блоку
-        public string PrevHash { get; set; } = "";
-
-        // Час створення блоку
-        public DateTime TimeStamp { get; set; }
-
-        // Лічильник майнінгу
-        public long Nonce { get; set; }
-
-        // Тривалість майнінгу
-        public decimal MiningDuraction { get; set; }
-
-        // Складність під час майнінгу
-        public int DifficultyAtMining { get; set; }
+        public void Print()
+        {
+            Console.WriteLine($"Index:        {Index}");
+            Console.WriteLine($"Data:         {Data}");
+            Console.WriteLine($"Timestamp:    {TimeStamp:O}");
+            Console.WriteLine($"PreviousHash: {PreviousHash}");
+            Console.WriteLine($"Hash:         {Hash}");
+            Console.WriteLine(new string('-', 60));
+        }
     }
 }
