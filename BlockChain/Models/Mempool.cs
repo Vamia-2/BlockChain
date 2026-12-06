@@ -41,10 +41,10 @@ namespace BlockChain.Models
             return (true, null);
         }
 
-        // Метод для отримання певної кількості транзакцій з мемпулу без їх видалення
+        // Метод для отримання певної кількості транзакцій з мемпулу з сортуванням за комісією (Блок 2)
         public List<Transaction> PeekTransactions(int max)
         {
-            return _transactions.Take(max).ToList();
+            return _transactions.OrderBy(order => order.Fee).Take(max).ToList();
         }
 
         // Метод для видалення транзакцій з мемпулу після того, як вони були додані до блоку

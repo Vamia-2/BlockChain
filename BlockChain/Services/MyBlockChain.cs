@@ -53,7 +53,7 @@ namespace BlockChain
             Chain.Add(genesisBlock);
         }
 
-        // Майнінг блоку з транзакціями з Mempool (з 8.png, Блок 7)
+        // Майнінг блоку з транзакціями з Mempool + комісії
         public void MineBlock(string minerAddress)
         {
             var pendingTransactions = Mempool.PeekTransactions(_maxTransactionsPerBlock);
@@ -63,15 +63,17 @@ namespace BlockChain
                 return;
             }
 
+            var totalFee = pendingTransactions.Sum(tx => tx.Fee);
+
             // Create a coinbase transaction for the miner
-            var coinbaseTransaction = Transaction.CreateCoinbaseTransaction(minerAddress, _miningReward);
+            var coinbaseTransaction = Transaction.CreateCoinbaseTransaction(minerAddress, _miningReward + totalFee);
             pendingTransactions.Insert(0, coinbaseTransaction);
 
             AddBlock(pendingTransactions, minerAddress, "Mined Block");
             Mempool.RemoveTransactions(pendingTransactions);
         }
 
-        // Додавання блоку з транзакціями (з 8.png, Блок 8)
+        // Додавання блоку з транзакціями
         public void AddBlock(List<Transaction> transactions, string author = "Miner", string data = "Transaction block")
         {
             foreach (var tx in transactions)

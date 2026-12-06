@@ -42,23 +42,33 @@ while (true)
             Console.Write("Enter amount from Alice to Bob: ");
             if (decimal.TryParse(Console.ReadLine(), out decimal amount))
             {
-                var tx = transactionService.CreateTransaction(alicewallet.Address, bobwallet.Address, amount, alicewallet);
+                Console.Write("Enter transaction fee: ");
+                decimal.TryParse(Console.ReadLine(), out decimal fee);
 
-                var balanceCheck = transactionService.ValidateBalance(tx, blockChainService.Chain, blockChainService.Mempool.Pending.ToList());
-                if (!balanceCheck.isValid)
+                try
                 {
-                    Console.WriteLine($"Error: {balanceCheck.errorMessage}");
-                    break;
-                }
+                    var tx = transactionService.CreateTransaction(alicewallet.Address, bobwallet.Address, amount, fee, alicewallet);
 
-                var addResult = blockChainService.Mempool.AddTransaction(tx);
-                if (addResult.isValid)
-                {
-                    Console.WriteLine("Transaction added to Mempool!");
+                    var balanceCheck = transactionService.ValidateBalance(tx, blockChainService.Chain, blockChainService.Mempool.Pending.ToList());
+                    if (!balanceCheck.isValid)
+                    {
+                        Console.WriteLine($"Error: {balanceCheck.errorMessage}");
+                        break;
+                    }
+
+                    var addResult = blockChainService.Mempool.AddTransaction(tx);
+                    if (addResult.isValid)
+                    {
+                        Console.WriteLine("Transaction added to Mempool!");
+                    }
+                    else
+                    {
+                        Console.WriteLine($"Error: {addResult.errorMessage}");
+                    }
                 }
-                else
+                catch (ArgumentException ex)
                 {
-                    Console.WriteLine($"Error: {addResult.errorMessage}");
+                    Console.WriteLine($"Validation error: {ex.Message}");
                 }
             }
             break;

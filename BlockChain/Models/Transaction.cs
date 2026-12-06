@@ -20,8 +20,10 @@ namespace BlockChain.Models
         public byte[] Signature { get; set; }
         // Властивість, що вказує, чи є транзакція coinbase (створена як винагорода за майнінг блоку)
         public bool IsCoinbase { get; set; }
+        // Комісія за транзакцію
+        public decimal Fee { get; set; }
 
-        public Transaction(string from, string to, decimal amount, byte[] publicKey)
+        public Transaction(string from, string to, decimal amount, byte[] publicKey, decimal fee = 0)
         {
             Id = Guid.NewGuid().ToString();
             From = from;
@@ -30,30 +32,31 @@ namespace BlockChain.Models
             PublicKey = publicKey;
             Timestamp = DateTime.Now;
             IsCoinbase = false;
+            Fee = fee;
         }
 
         // Статичний метод для створення coinbase транзакції, яка використовується для винагороди майнера за додавання нового блоку до блокчейну
         public static Transaction CreateCoinbaseTransaction(string minerAddress, decimal amount)
         {
-            var tx = new Transaction("COINBASE", minerAddress, amount, null);
+            var tx = new Transaction("COINBASE", minerAddress, amount, null, 0);
             tx.IsCoinbase = true;
             return tx;
         }
 
         public byte[] GetDataToSign()
         {
-            var rawData = $"{Id}{From}{To}{Amount}{Timestamp:O}";
+            var rawData = $"{Id}{From}{To}{Amount}{Fee}{Timestamp:O}";
             return Encoding.UTF8.GetBytes(rawData);
         }
 
         public string ToRawString()
         {
-            return $"{Id}{From}{To}{Amount}{Timestamp:O}{IsCoinbase}";
+            return $"{Id}{From}{To}{Amount}{Fee}{Timestamp:O}{IsCoinbase}";
         }
 
         public override string ToString()
         {
-            return $"[{Id[..8]}...] From: {From} -> To: {To} | Amount: {Amount} {(IsCoinbase ? "(COINBASE)" : "")}";
+            return $"[{Id[..8]}...] From: {From} -> To: {To} | Amount: {Amount} | Fee: {Fee} {(IsCoinbase ? "(COINBASE)" : "")}";
         }
     }
 }
