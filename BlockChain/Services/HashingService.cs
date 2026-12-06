@@ -1,9 +1,6 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
-using System.Threading.Tasks;
 using BlockChain.Models;
 
 namespace BlockChain
@@ -12,12 +9,12 @@ namespace BlockChain
     {
         public string ComputerBlockHash(Block block)
         {
-            var stringTransactionRaw = string.Concat(block.Transactions.Select(t => t.ToRawString()));
-
-            var blockData = $"{block.Index}{block.PrevHash}{block.TimeStamp}{block.Data}{block.Author}{stringTransactionRaw}{block.Nonce}{block.DifficultyAtMining}";
-            return ComputerHash(blockData);
+            // Формуємо рядок даних блоку для хешування з використанням MerkleRoot (зі скріншота)
+            var blockData = $"{block.Index}{block.PrevHash}{block.TimeStamp.ToString("o")}{block.MerkleRoot}{block.Nonce}{block.DifficultyAtMining}";
+            return ComputeHash(blockData);
         }
-        private string ComputerHash(string input)
+
+        public string ComputeHash(string input)
         {
             using (var sha256 = SHA256.Create())
             {

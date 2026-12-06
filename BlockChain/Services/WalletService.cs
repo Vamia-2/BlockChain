@@ -17,10 +17,11 @@ namespace BlockChain.Services
             return new Wallet(name, address, publicKey, privateKey);
         }
 
-        private string GetAddress(byte[] publicKey)
+        // (Скріншот 3: довжина 40 символів)
+        public string GetAddress(byte[] publicKey)
         {
             byte[] hash = SHA256.HashData(publicKey);
-            return Convert.ToHexString(hash).ToLowerInvariant()[..10];
+            return Convert.ToHexString(hash).ToLowerInvariant()[..40];
         }
 
         public bool AddressMatchesPublicKey(string address, byte[] publicKey)
@@ -33,6 +34,23 @@ namespace BlockChain.Services
             using var ecdsa = ECDsa.Create();
             ecdsa.ImportSubjectPublicKeyInfo(publicKey, out _);
             return ecdsa.VerifyData(data, signature, HashAlgorithmName.SHA256);
+        }
+
+        // (Скріншот 3: перевірка довжини 40 символів та hex)
+        public static bool IsValidAddress(string address)
+        {
+            if (string.IsNullOrEmpty(address) || address.Length != 40)
+            {
+                return false;
+            }
+            foreach (char c in address)
+            {
+                if (!Uri.IsHexDigit(c))
+                {
+                    return false;
+                }
+            }
+            return true;
         }
     }
 }

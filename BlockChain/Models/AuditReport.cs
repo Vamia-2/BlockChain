@@ -19,4 +19,12 @@
 
         public bool IsValid => Issues.Count == 0;
     }
+
+    public class EconomyAuditReport
+    {
+        public Dictionary<string, decimal> WalletBalances { get; set; } = new();
+        public decimal TotalWalletBalances { get; set; }
+        public decimal TotalFeesPaid { get; set; }
+        public decimal TotalMinedCoins { get; set; }
+    }
 }

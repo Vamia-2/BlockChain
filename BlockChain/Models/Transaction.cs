@@ -30,7 +30,7 @@ namespace BlockChain.Models
             To = to;
             Amount = amount;
             PublicKey = publicKey;
-            Timestamp = DateTime.Now;
+            Timestamp = DateTime.UtcNow;
             IsCoinbase = false;
             Fee = fee;
         }
@@ -43,15 +43,17 @@ namespace BlockChain.Models
             return tx;
         }
 
+        // Метод для отримання даних транзакції у вигляді масиву байтів, які будуть підписані відправником (Скріншот 4)
         public byte[] GetDataToSign()
         {
-            var rawData = $"{Id}{From}{To}{Amount}{Fee}{Timestamp:O}";
-            return Encoding.UTF8.GetBytes(rawData);
+            string dataToSign = $"{From}|{To}|{Amount}|{Fee}|{Timestamp}|{Id}";
+            return Encoding.UTF8.GetBytes(dataToSign);
         }
 
+        // (Скріншот 4)
         public string ToRawString()
         {
-            return $"{Id}{From}{To}{Amount}{Fee}{Timestamp:O}{IsCoinbase}";
+            return $"{Id}|{From}|{To}|{Amount}|{Fee}|{Timestamp}";
         }
 
         public override string ToString()
