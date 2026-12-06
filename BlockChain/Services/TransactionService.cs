@@ -1,6 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using BlockChain.Models;
+﻿using BlockChain.Models;
 
 namespace BlockChain.Services
 {
@@ -9,26 +7,21 @@ namespace BlockChain.Services
         private readonly WalletService _walletService = new WalletService();
         private readonly BalanceService _balanceService = new BalanceService();
 
-        public Transaction CreateTransaction(
-            string from,
-            string to,
-            decimal amount,
-            Wallet wallet)
+        public Transaction CreateTransaction(string from, string to, decimal amount, Wallet wallet)
         {
-            var tx = new Transaction(from, to, amount, wallet.PublicKey);
-            tx.Signature = wallet.Sign(tx.GetDataToSign());
-
-            var validationResult = ValidateTransaction(tx);
-            if (!validationResult.isValid)
-            {
-                throw new ArgumentException(validationResult.errorMessage);
-            }
-
-            return tx;
+            var transaction = new Transaction(from, to, amount, wallet.PublicKey);
+            transaction.Signature = wallet.Sign(transaction.GetDataToSign());
+            return transaction;
         }
 
+        // Перевірка підпису та обов'язкових полів (з 8.png, Блок 11)
         public (bool isValid, string errorMessage) ValidateTransaction(Transaction transaction)
         {
+            if (transaction.IsCoinbase)
+            {
+                return (true, string.Empty);
+            }
+
             if (string.IsNullOrWhiteSpace(transaction.From))
             {
                 return (false, "Sender address is required.");
@@ -62,16 +55,23 @@ namespace BlockChain.Services
             return (true, string.Empty);
         }
 
-        public (bool isValid, string errorMessage) ValidateBalance(Transaction transaction, List<Block> chain)
+        // Метод для перевірки балансу з урахуванням мемпулу (з 6.png)
+        public (bool isValid, string errorMessage) ValidateBalance(Transaction transaction, List<Block> chain, List<Transaction> mempool)
         {
             if (transaction.IsCoinbase)
             {
                 return (true, string.Empty);
             }
 
-            if (!_balanceService.HasSufficientBalance(transaction.From, transaction.Amount, chain))
+            if (!_balanceService.HasSufficientBalance(transaction.From, transaction.Amount, chain, mempool, transaction.Id))
             {
                 return (false, "Insufficient balance for the transaction.");
+            }
+
+            var validationResult = ValidateTransaction(transaction);
+            if (!validationResult.isValid)
+            {
+                return validationResult;
             }
 
             return (true, string.Empty);

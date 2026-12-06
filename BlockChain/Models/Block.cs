@@ -31,5 +31,11 @@
 
         // Складність під час майнінгу
         public int DifficultyAtMining { get; set; }
+
+        public byte[] Signature { get; set; }
+
+        public bool IsCoinbase { get; set; }
+
+        public decimal Fee { get; set; }
     }
 }

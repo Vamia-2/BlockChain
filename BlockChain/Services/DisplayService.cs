@@ -34,5 +34,20 @@ namespace BlockChain
                 Console.WriteLine(new string('-', 50));
             }
         }
+
+        public void DisplayMempool(List<Transaction> mempool)
+        {
+            Console.WriteLine("\n========== MEMPOOL ==========");
+            if (mempool.Count == 0)
+            {
+                Console.WriteLine("Mempool is empty.");
+                return;
+            }
+
+            foreach (var transaction in mempool)
+            {
+                Console.WriteLine($"  - {transaction}");
+            }
+        }
     }
 }

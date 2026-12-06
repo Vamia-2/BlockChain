@@ -11,13 +11,18 @@ namespace BlockChain
         private int _difficulty = 1;
 
         public List<Block> Chain { get; set; }
+        public Mempool Mempool { get; private set; }
 
         private readonly HashingService _hashingService;
         private readonly MiningService _miningService;
         private readonly WalletService _walletService;
         private readonly TransactionService _transactionService;
+        private readonly BalanceService _balanceService;
+
         public readonly decimal _targetBlockTime = 2;
         public readonly int _adjustEveryNBlocks = 2;
+        private readonly decimal _miningReward = 10;
+        private readonly int _maxTransactionsPerBlock = 5;
 
         public MyBlockChain()
         {
@@ -26,6 +31,8 @@ namespace BlockChain
             _miningService = new MiningService();
             _walletService = new WalletService();
             _transactionService = new TransactionService();
+            _balanceService = new BalanceService();
+            Mempool = new Mempool(_transactionService);
             AddGenesisBlock();
         }
 
@@ -46,9 +53,43 @@ namespace BlockChain
             Chain.Add(genesisBlock);
         }
 
-        // Додавання блоку з транзакціями
-        public void AddBlock(List<Transaction> transactions, string author, string data)
+        // Майнінг блоку з транзакціями з Mempool (з 8.png, Блок 7)
+        public void MineBlock(string minerAddress)
         {
+            var pendingTransactions = Mempool.PeekTransactions(_maxTransactionsPerBlock);
+            if (pendingTransactions.Count == 0)
+            {
+                Console.WriteLine("No transactions to mine.");
+                return;
+            }
+
+            // Create a coinbase transaction for the miner
+            var coinbaseTransaction = Transaction.CreateCoinbaseTransaction(minerAddress, _miningReward);
+            pendingTransactions.Insert(0, coinbaseTransaction);
+
+            AddBlock(pendingTransactions, minerAddress, "Mined Block");
+            Mempool.RemoveTransactions(pendingTransactions);
+        }
+
+        // Додавання блоку з транзакціями (з 8.png, Блок 8)
+        public void AddBlock(List<Transaction> transactions, string author = "Miner", string data = "Transaction block")
+        {
+            foreach (var tx in transactions)
+            {
+                var isValid = _transactionService.ValidateTransaction(tx);
+                if (!isValid.isValid)
+                {
+                    throw new ArgumentException($"Invalid transaction: {isValid.errorMessage}");
+                }
+
+                var balanceCheck = _transactionService.ValidateBalance(tx, Chain, Mempool.Pending.ToList());
+                if (!balanceCheck.isValid)
+                {
+                    throw new ArgumentException($"Invalid transaction: {balanceCheck.errorMessage}");
+                }
+            }
+
+            var transactionCopy = new List<Transaction>(transactions ?? new List<Transaction>());
             var lastBlock = Chain[Chain.Count - 1];
 
             var newBlock = new Block
@@ -56,7 +97,7 @@ namespace BlockChain
                 Index = lastBlock.Index + 1,
                 Data = data,
                 Author = author,
-                Transactions = transactions ?? new List<Transaction>(),
+                Transactions = transactionCopy,
                 PrevHash = lastBlock.Hash,
                 TimeStamp = DateTime.UtcNow,
                 DifficultyAtMining = _difficulty
@@ -66,6 +107,11 @@ namespace BlockChain
             Chain.Add(newBlock);
 
             AdjustDifficulty();
+        }
+
+        public decimal GetBalance(string address)
+        {
+            return _balanceService.GetBalance(address, Chain);
         }
 
         // Автоматична зміна складності
@@ -154,14 +200,10 @@ namespace BlockChain
         }
 
         // ================= АУДИТ БЛОКЧЕЙНА =================
-        // Повна перевірка ланцюга: для кожної проблеми повертається номер блоку та причина.
         public AuditReport AuditBlockchain()
         {
             var report = new AuditReport { BlockCount = Chain.Count };
-
-            // Transaction Id -> номер блоку, де він зустрівся вперше
             var seenTransactionIds = new Dictionary<string, int>();
-            // Кількість операцій на користувача (адресу)
             var operations = new Dictionary<string, int>();
 
             for (int i = 0; i < Chain.Count; i++)
@@ -169,7 +211,6 @@ namespace BlockChain
                 var block = Chain[i];
                 var transactions = block.Transactions ?? new List<Transaction>();
 
-                // 1. Індекс блоку
                 if (block.Index != i)
                 {
                     report.Issues.Add(new AuditIssue
@@ -179,7 +220,6 @@ namespace BlockChain
                     });
                 }
 
-                // 2. Hash блоку (перерахунок)
                 var recalculated = _hashingService.ComputerBlockHash(block);
                 if (block.Hash != recalculated)
                 {
@@ -191,7 +231,6 @@ namespace BlockChain
                     });
                 }
 
-                // 3. Складність (proof-of-work)
                 if (!block.Hash.StartsWith(new string('0', block.DifficultyAtMining)))
                 {
                     report.Issues.Add(new AuditIssue
@@ -201,7 +240,6 @@ namespace BlockChain
                     });
                 }
 
-                // 4. PreviousHash
                 if (i == 0)
                 {
                     if (block.PrevHash != "0")
@@ -223,7 +261,6 @@ namespace BlockChain
                     });
                 }
 
-                // 5. Транзакції
                 foreach (var tx in transactions)
                 {
                     report.TransactionCount++;
@@ -235,7 +272,6 @@ namespace BlockChain
                         if (tx.To != tx.From) Count(operations, tx.To);
                     }
 
-                    // 5a. Валідність транзакції
                     var (isValid, error) = ValidateTransactionForAudit(tx);
                     if (!isValid)
                     {
@@ -246,7 +282,6 @@ namespace BlockChain
                         });
                     }
 
-                    // 5b. Повторний Transaction Id
                     if (seenTransactionIds.TryGetValue(tx.Id, out var firstBlock))
                     {
                         var where = firstBlock == block.Index
@@ -265,7 +300,6 @@ namespace BlockChain
                 }
             }
 
-            // Користувач (або користувачі за рівної кількості) з найбільшою кількістю операцій
             if (operations.Count > 0)
             {
                 report.TopUserOperations = operations.Values.Max();
@@ -285,7 +319,6 @@ namespace BlockChain
             if (string.IsNullOrWhiteSpace(tx.Id))
                 return (false, "відсутній Transaction Id.");
 
-            // Coinbase-транзакція не має підпису та публічного ключа
             if (tx.IsCoinbase)
             {
                 if (tx.From != "COINBASE")
@@ -300,13 +333,11 @@ namespace BlockChain
             var (isValid, error) = _transactionService.ValidateTransaction(tx);
             if (!isValid)
             {
-                // Пояснюємо типову причину: підпис створено для іншої суми / даних
                 if (error == "Invalid signature.")
                     return (false, "підпис недійсний - дані транзакції (наприклад, Amount) змінено після підписання.");
                 return (false, error);
             }
 
-            // Адреса відправника має відповідати його публічному ключу
             if (!_walletService.AddressMatchesPublicKey(tx.From, tx.PublicKey))
                 return (false, "адреса відправника не відповідає публічному ключу.");
 

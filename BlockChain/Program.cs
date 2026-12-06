@@ -7,88 +7,88 @@ Console.InputEncoding = System.Text.Encoding.UTF8;
 
 var blockChainService = new MyBlockChain();
 var displayService = new DisplayService();
-var transactionService4 = new TransactionService();
-var tempListTransaction = new List<Transaction>();
+var transactionService = new TransactionService();
+var balanceService = new BalanceService();
 var walletService = new WalletService();
 
 var bobwallet = walletService.CreateWallet("Bob");
 var alicewallet = walletService.CreateWallet("Alice");
 var charliewallet = walletService.CreateWallet("Charlie");
 
+// Початкова coinbase-транзакція, щоб у Alice з'явилися монети для переказів
+var initTx = Transaction.CreateCoinbaseTransaction(alicewallet.Address, 100);
+blockChainService.Mempool.AddTransaction(initTx);
+blockChainService.MineBlock(charliewallet.Address);
+
 while (true)
 {
     Console.WriteLine("\n========== BLOCKCHAIN MENU ==========");
-    Console.WriteLine("1. Add Block");
-    Console.WriteLine("2. Display Chain");
-    Console.WriteLine("3. Validate Chain");
-    Console.WriteLine("4. Add 20 Blocks");
-    Console.WriteLine("5. Exit");
-    Console.WriteLine("6. Print Difficulty History");
-    Console.WriteLine("7. Add Transaction Block");
+    Console.WriteLine("1. Create Transaction (Add to Mempool)");
+    Console.WriteLine("2. Mine Block (Charlie is miner)");
+    Console.WriteLine("3. Display Chain");
+    Console.WriteLine("4. Display Mempool");
+    Console.WriteLine("5. Display Balances");
+    Console.WriteLine("6. Validate Chain");
+    Console.WriteLine("7. Print Difficulty History");
     Console.WriteLine("8. Audit Blockchain");
     Console.WriteLine("9. Tamper test (змінити Amount і запустити аудит)");
+    Console.WriteLine("0. Exit");
     Console.Write("\nChoose option: ");
     var enter = Console.ReadLine();
 
     switch (enter)
     {
         case "1":
-            Console.Write("Enter author: ");
-            string author = Console.ReadLine() ?? "Unknown";
+            Console.Write("Enter amount from Alice to Bob: ");
+            if (decimal.TryParse(Console.ReadLine(), out decimal amount))
+            {
+                var tx = transactionService.CreateTransaction(alicewallet.Address, bobwallet.Address, amount, alicewallet);
 
-            blockChainService.AddBlock(
-                new List<Transaction>(tempListTransaction),
-                author,
-                "Transaction block"
-            );
-            tempListTransaction.Clear();
-            Console.WriteLine("Block added successfully!");
+                var balanceCheck = transactionService.ValidateBalance(tx, blockChainService.Chain, blockChainService.Mempool.Pending.ToList());
+                if (!balanceCheck.isValid)
+                {
+                    Console.WriteLine($"Error: {balanceCheck.errorMessage}");
+                    break;
+                }
+
+                var addResult = blockChainService.Mempool.AddTransaction(tx);
+                if (addResult.isValid)
+                {
+                    Console.WriteLine("Transaction added to Mempool!");
+                }
+                else
+                {
+                    Console.WriteLine($"Error: {addResult.errorMessage}");
+                }
+            }
             break;
 
         case "2":
-            displayService.DisplayChain(blockChainService);
+            blockChainService.MineBlock(charliewallet.Address);
+            Console.WriteLine("Mining finished!");
             break;
 
         case "3":
+            displayService.DisplayChain(blockChainService);
+            break;
+
+        case "4":
+            displayService.DisplayMempool(blockChainService.Mempool.Pending.ToList());
+            break;
+
+        case "5":
+            Console.WriteLine($"Alice ({alicewallet.Address}): {balanceService.GetBalance(alicewallet.Address, blockChainService.Chain)}");
+            Console.WriteLine($"Bob ({bobwallet.Address}): {balanceService.GetBalance(bobwallet.Address, blockChainService.Chain)}");
+            Console.WriteLine($"Charlie ({charliewallet.Address}): {balanceService.GetBalance(charliewallet.Address, blockChainService.Chain)}");
+            break;
+
+        case "6":
             bool isValid = blockChainService.IsChainValid();
             Console.WriteLine($"Is blockchain valid? {isValid}");
             break;
 
-        case "4":
-            Console.Write("Enter author: ");
-            string batchAuthor = Console.ReadLine() ?? "Unknown";
-
-            for (int i = 0; i < 20; i++)
-            {
-                blockChainService.AddBlock(
-                    new List<Transaction>(),
-                    batchAuthor,
-                    $"Block {i + 1} Data"
-                );
-            }
-
-            Console.WriteLine("20 blocks added successfully!");
-            break;
-
-        case "5":
-            Console.WriteLine("Goodbye!");
-            return;
-
-        case "6":
-            blockChainService.PrintDifficultyHistory();
-            Console.WriteLine("\nPress Enter to continue...");
-            Console.ReadLine();
-            break;
-
         case "7":
-            var tx = transactionService4.CreateTransaction(
-                alicewallet.Address,
-                bobwallet.Address,
-                10,
-                alicewallet
-            );
-            tempListTransaction.Add(tx);
-            Console.WriteLine($"Transaction added ({tempListTransaction.Count} pending).");
+            blockChainService.PrintDifficultyHistory();
             break;
 
         case "8":
@@ -96,17 +96,26 @@ while (true)
             break;
 
         case "9":
-            // Знаходимо перший блок, що містить транзакцію, і змінюємо Amount
-            var targetBlock = blockChainService.Chain.FirstOrDefault(b => b.Transactions.Count > 0);
-            if (targetBlock == null)
+            var blockWithTx = blockChainService.Chain.FirstOrDefault(b => b.Transactions.Any(t => !t.IsCoinbase));
+            if (blockWithTx != null)
             {
-                Console.WriteLine("Немає блоків з транзакціями. Спершу: 7 (додати транзакцію), потім 1 (додати блок).");
-                break;
+                var targetTx = blockWithTx.Transactions.First(t => !t.IsCoinbase);
+                targetTx.Amount += 999;
+                Console.WriteLine($"Tampered transaction {targetTx.Id} in block #{blockWithTx.Index}!");
+                blockChainService.AuditBlockchain();
             }
-            var targetTx = targetBlock.Transactions[0];
-            Console.WriteLine($"Змінюємо Amount транзакції {targetTx.Id} у блоці #{targetBlock.Index}: {targetTx.Amount} -> 9999");
-            targetTx.Amount = 9999;
-            blockChainService.AuditBlockchain();
+            else
+            {
+                Console.WriteLine("Create and mine at least one transaction first (options 1 and 2).");
+            }
+            break;
+
+        case "0":
+            Console.WriteLine("Goodbye!");
+            return;
+
+        default:
+            Console.WriteLine("Invalid option.");
             break;
     }
 }
