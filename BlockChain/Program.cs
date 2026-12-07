@@ -33,7 +33,7 @@ while (true)
     Console.WriteLine("7. Print Difficulty History");
     Console.WriteLine("8. Audit Blockchain");
     Console.WriteLine("9. Economy Audit");
-    Console.WriteLine("10. Show Current Mining Reward");
+    Console.WriteLine("10. Test Signature Forgery");
     Console.WriteLine("0. Exit");
     Console.Write("\nChoose option: ");
     var enter = Console.ReadLine();
@@ -142,8 +142,30 @@ while (true)
             break;
 
         case "10":
-            Console.WriteLine($"Next block index: {blockChainService.Chain.Count}");
-            Console.WriteLine($"Current mining reward: {blockChainService.GetCurrentReward()}");
+            var tamperedTx = transactionService.CreateTransaction(alicewallet.Address, bobwallet.Address, 10, 1, alicewallet);
+            tamperedTx.Amount = 40; // Зловмисник змінює суму після підпису
+            var resLevel1 = blockChainService.Mempool.AddTransaction(tamperedTx);
+            Console.WriteLine($"Результат додавання у Mempool: isValid = {resLevel1.isValid}, Причина = \"{resLevel1.errorMessage}\"");
+
+            var forgedTxA = new Transaction(alicewallet.Address, bobwallet.Address, 15, alicewallet.PublicKey, 1);
+            forgedTxA.Signature = bobwallet.Sign(forgedTxA.GetDataToSign()); // Bob підписує від імені Alice
+            var resLevel2A = blockChainService.Mempool.AddTransaction(forgedTxA);
+            Console.WriteLine($"Результат додавання у Mempool: isValid = {resLevel2A.isValid}, Причина = \"{resLevel2A.errorMessage}\"");
+
+            var forgedTxB = new Transaction(alicewallet.Address, bobwallet.Address, 15, bobwallet.PublicKey, 1);
+            forgedTxB.Signature = bobwallet.Sign(forgedTxB.GetDataToSign());
+            var resLevel2B = blockChainService.Mempool.AddTransaction(forgedTxB);
+            Console.WriteLine($"Результат додавання у Mempool: isValid = {resLevel2B.isValid}, Причина = \"{resLevel2B.errorMessage}\"");
+
+            try
+            {
+                var coinbase = Transaction.CreateCoinbaseTransaction(charliewallet.Address, 11);
+                blockChainService.AddBlock(new List<Transaction> { coinbase, forgedTxA }, charliewallet.Address);
+            }
+            catch (InvalidOperationException ex)
+            {
+                Console.WriteLine($"Блокчейн відхилив блок: \"{ex.Message}\"");
+            }
             break;
 
         case "0":

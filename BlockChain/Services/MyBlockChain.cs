@@ -22,8 +22,7 @@ namespace BlockChain
 
         public readonly decimal _targetBlockTime = 2;
         public readonly int _adjustEveryNBlocks = 2;
-        private readonly decimal _miningReward = 10m;
-        private readonly int _halvingInterval = 5;
+        private readonly decimal _miningReward = 10;
         private readonly int _maxTransactionsPerBlock = 5;
 
         public MyBlockChain()
@@ -58,21 +57,6 @@ namespace BlockChain
             Chain.Add(genesisBlock);
         }
 
-        // Розрахунок поточної нагороди майнера з урахуванням халвінгу (зменшення вдвічі кожні 5 блоків)
-        public decimal GetCurrentReward()
-        {
-            int nextBlockIndex = Chain.Count;
-            if (nextBlockIndex <= 0)
-                return _miningReward;
-
-            int halvings = (nextBlockIndex - 1) / _halvingInterval;
-            if (halvings >= 63)
-                return 0m;
-
-            decimal divisor = 1L << halvings;
-            return _miningReward / divisor;
-        }
-
         // Майнінг блоку з транзакціями з Mempool + комісії
         public void MineBlock(string minerAddress)
         {
@@ -84,16 +68,13 @@ namespace BlockChain
             }
 
             var totalFee = pendingTransactions.Sum(tx => tx.Fee);
-            var currentReward = GetCurrentReward();
 
             // Create a coinbase transaction for the miner
-            var coinbaseTransaction = Transaction.CreateCoinbaseTransaction(minerAddress, currentReward + totalFee);
+            var coinbaseTransaction = Transaction.CreateCoinbaseTransaction(minerAddress, _miningReward + totalFee);
             pendingTransactions.Insert(0, coinbaseTransaction);
 
             AddBlock(pendingTransactions, minerAddress, "Mined Block");
             Mempool.RemoveTransactions(pendingTransactions);
-
-            Console.WriteLine($"Block #{Chain.Count - 1} mined! Base reward: {currentReward}, Fees: {totalFee}, Total reward: {currentReward + totalFee}");
         }
 
         // Додавання блоку з транзакціями та MerkleRoot (зі скріншота)
