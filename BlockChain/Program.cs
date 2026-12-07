@@ -33,6 +33,7 @@ while (true)
     Console.WriteLine("7. Print Difficulty History");
     Console.WriteLine("8. Audit Blockchain");
     Console.WriteLine("9. Economy Audit");
+    Console.WriteLine("10. Show Current Mining Reward");
     Console.WriteLine("0. Exit");
     Console.Write("\nChoose option: ");
     var enter = Console.ReadLine();
@@ -138,6 +139,11 @@ while (true)
 
         case "9":
             blockChainService.AuditEconomy(wallets);
+            break;
+
+        case "10":
+            Console.WriteLine($"Next block index: {blockChainService.Chain.Count}");
+            Console.WriteLine($"Current mining reward: {blockChainService.GetCurrentReward()}");
             break;
 
         case "0":
