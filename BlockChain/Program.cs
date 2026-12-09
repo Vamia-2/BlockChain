@@ -1,4 +1,5 @@
-﻿using BlockChain;
+﻿
+using BlockChain;
 using BlockChain.Models;
 using BlockChain.Services;
 
@@ -36,6 +37,7 @@ while (true)
     Console.WriteLine("10. Test Signature Forgery");
     Console.WriteLine("0. Exit");
     Console.Write("\nChoose option: ");
+
     var enter = Console.ReadLine();
 
     switch (enter)
@@ -43,6 +45,7 @@ while (true)
         case "1":
             Console.WriteLine("Select sender: 1 - Alice, 2 - Bob, 3 - Charlie (default: Alice)");
             var senderChoice = Console.ReadLine();
+
             var sender = senderChoice switch
             {
                 "2" => bobwallet,
@@ -52,6 +55,7 @@ while (true)
 
             Console.WriteLine("Select recipient: 1 - Alice, 2 - Bob, 3 - Charlie (default: Bob)");
             var recipientChoice = Console.ReadLine();
+
             var recipient = recipientChoice switch
             {
                 "1" => alicewallet,
@@ -60,6 +64,7 @@ while (true)
             };
 
             Console.Write($"Enter amount from {sender.Name} to {recipient.Name}: ");
+
             if (!decimal.TryParse(Console.ReadLine(), out decimal amount))
             {
                 Console.WriteLine("Invalid amount format.");
@@ -67,6 +72,7 @@ while (true)
             }
 
             Console.Write("Enter transaction fee: ");
+
             if (!decimal.TryParse(Console.ReadLine(), out decimal fee))
             {
                 Console.WriteLine("Invalid fee format.");
@@ -75,7 +81,13 @@ while (true)
 
             try
             {
-                var tx = transactionService.CreateTransaction(sender.Address, recipient.Address, amount, fee, sender);
+                var tx = transactionService.CreateTransaction(
+                    sender.Address,
+                    recipient.Address,
+                    amount,
+                    fee,
+                    sender
+                );
 
                 var balanceCheck = transactionService.ValidateTransactionBalance(
                     tx,
@@ -90,6 +102,7 @@ while (true)
                 }
 
                 var addResult = blockChainService.Mempool.AddTransaction(tx);
+
                 if (addResult.isValid)
                 {
                     Console.WriteLine("Transaction added to Mempool!");
@@ -103,10 +116,17 @@ while (true)
             {
                 Console.WriteLine($"Validation error: {ex.Message}");
             }
+
             break;
 
         case "2":
+            // Виведення поточної винагороди майнера
+            Console.WriteLine(
+                $"Поточна винагорода майнера: {blockChainService.GetCurrentReward()} монет"
+            );
+
             blockChainService.MineBlock(charliewallet.Address);
+
             Console.WriteLine("Mining finished!");
             break;
 
@@ -119,9 +139,18 @@ while (true)
             break;
 
         case "5":
-            Console.WriteLine($"Alice ({alicewallet.Address}): {balanceService.GetBalance(alicewallet.Address, blockChainService.Chain)}");
-            Console.WriteLine($"Bob ({bobwallet.Address}): {balanceService.GetBalance(bobwallet.Address, blockChainService.Chain)}");
-            Console.WriteLine($"Charlie ({charliewallet.Address}): {balanceService.GetBalance(charliewallet.Address, blockChainService.Chain)}");
+            Console.WriteLine(
+                $"Alice ({alicewallet.Address}): {balanceService.GetBalance(alicewallet.Address, blockChainService.Chain)}"
+            );
+
+            Console.WriteLine(
+                $"Bob ({bobwallet.Address}): {balanceService.GetBalance(bobwallet.Address, blockChainService.Chain)}"
+            );
+
+            Console.WriteLine(
+                $"Charlie ({charliewallet.Address}): {balanceService.GetBalance(charliewallet.Address, blockChainService.Chain)}"
+            );
+
             break;
 
         case "6":
@@ -142,30 +171,73 @@ while (true)
             break;
 
         case "10":
-            var tamperedTx = transactionService.CreateTransaction(alicewallet.Address, bobwallet.Address, 10, 1, alicewallet);
+            var tamperedTx = transactionService.CreateTransaction(
+                alicewallet.Address,
+                bobwallet.Address,
+                10,
+                1,
+                alicewallet
+            );
+
             tamperedTx.Amount = 40; // Зловмисник змінює суму після підпису
+
             var resLevel1 = blockChainService.Mempool.AddTransaction(tamperedTx);
-            Console.WriteLine($"Результат додавання у Mempool: isValid = {resLevel1.isValid}, Причина = \"{resLevel1.errorMessage}\"");
 
-            var forgedTxA = new Transaction(alicewallet.Address, bobwallet.Address, 15, alicewallet.PublicKey, 1);
-            forgedTxA.Signature = bobwallet.Sign(forgedTxA.GetDataToSign()); // Bob підписує від імені Alice
+            Console.WriteLine(
+                $"Результат додавання у Mempool: isValid = {resLevel1.isValid}, Причина = \"{resLevel1.errorMessage}\""
+            );
+
+            var forgedTxA = new Transaction(
+                alicewallet.Address,
+                bobwallet.Address,
+                15,
+                alicewallet.PublicKey,
+                1
+            );
+
+            forgedTxA.Signature = bobwallet.Sign(forgedTxA.GetDataToSign());
+
             var resLevel2A = blockChainService.Mempool.AddTransaction(forgedTxA);
-            Console.WriteLine($"Результат додавання у Mempool: isValid = {resLevel2A.isValid}, Причина = \"{resLevel2A.errorMessage}\"");
 
-            var forgedTxB = new Transaction(alicewallet.Address, bobwallet.Address, 15, bobwallet.PublicKey, 1);
+            Console.WriteLine(
+                $"Результат додавання у Mempool: isValid = {resLevel2A.isValid}, Причина = \"{resLevel2A.errorMessage}\""
+            );
+
+            var forgedTxB = new Transaction(
+                alicewallet.Address,
+                bobwallet.Address,
+                15,
+                bobwallet.PublicKey,
+                1
+            );
+
             forgedTxB.Signature = bobwallet.Sign(forgedTxB.GetDataToSign());
+
             var resLevel2B = blockChainService.Mempool.AddTransaction(forgedTxB);
-            Console.WriteLine($"Результат додавання у Mempool: isValid = {resLevel2B.isValid}, Причина = \"{resLevel2B.errorMessage}\"");
+
+            Console.WriteLine(
+                $"Результат додавання у Mempool: isValid = {resLevel2B.isValid}, Причина = \"{resLevel2B.errorMessage}\""
+            );
 
             try
             {
-                var coinbase = Transaction.CreateCoinbaseTransaction(charliewallet.Address, 11);
-                blockChainService.AddBlock(new List<Transaction> { coinbase, forgedTxA }, charliewallet.Address);
+                var coinbase = Transaction.CreateCoinbaseTransaction(
+                    charliewallet.Address,
+                    11
+                );
+
+                blockChainService.AddBlock(
+                    new List<Transaction> { coinbase, forgedTxA },
+                    charliewallet.Address
+                );
             }
             catch (InvalidOperationException ex)
             {
-                Console.WriteLine($"Блокчейн відхилив блок: \"{ex.Message}\"");
+                Console.WriteLine(
+                    $"Блокчейн відхилив блок: \"{ex.Message}\""
+                );
             }
+
             break;
 
         case "0":
