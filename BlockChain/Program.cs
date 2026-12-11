@@ -35,6 +35,7 @@ while (true)
     Console.WriteLine("8. Audit Blockchain");
     Console.WriteLine("9. Economy Audit");
     Console.WriteLine("10. Test Signature Forgery");
+    Console.WriteLine("11. Test Mempool Expiration");
     Console.WriteLine("0. Exit");
     Console.Write("\nChoose option: ");
 
@@ -43,6 +44,7 @@ while (true)
     switch (enter)
     {
         case "1":
+            blockChainService.Mempool.RemoveExpiredTransactions();
             Console.WriteLine("Select sender: 1 - Alice, 2 - Bob, 3 - Charlie (default: Alice)");
             var senderChoice = Console.ReadLine();
 
@@ -120,7 +122,6 @@ while (true)
             break;
 
         case "2":
-            // Виведення поточної винагороди майнера
             Console.WriteLine(
                 $"Поточна винагорода майнера: {blockChainService.GetCurrentReward()} монет"
             );
@@ -135,7 +136,8 @@ while (true)
             break;
 
         case "4":
-            displayService.DisplayMempool(blockChainService.Mempool.Pending.ToList());
+            blockChainService.Mempool.RemoveExpiredTransactions();
+            displayService.DisplayMempool(blockChainService.Mempool);
             break;
 
         case "5":
@@ -237,6 +239,92 @@ while (true)
                     $"Блокчейн відхилив блок: \"{ex.Message}\""
                 );
             }
+
+            break;
+
+        case "11":
+            Console.WriteLine(
+                "\n========== MEMPOOL EXPIRATION DEMO =========="
+            );
+
+            blockChainService.Mempool.RemoveExpiredTransactions();
+
+
+            var demoTx = transactionService.CreateTransaction(
+                alicewallet.Address,
+                bobwallet.Address,
+                50,
+                0,
+                alicewallet
+            );
+
+            var demoAdd = blockChainService.Mempool.AddTransaction(demoTx);
+
+            Console.WriteLine(
+                $"Перша транзакція: " +
+                $"{(demoAdd.isValid ? "додана до Mempool" : demoAdd.errorMessage)}"
+            );
+
+
+            var blockedTx = transactionService.CreateTransaction(
+                alicewallet.Address,
+                charliewallet.Address,
+                1,
+                0,
+                alicewallet
+            );
+
+            var blockedResult =
+                transactionService.ValidateTransactionBalance(
+                    blockedTx,
+                    blockChainService.Chain,
+                    blockChainService.Mempool.Pending.ToList()
+                );
+
+            Console.WriteLine(
+                $"Другий переказ: " +
+                $"{(blockedResult.isValid ? "дозволено" : "відхилено — " + blockedResult.errorMessage)}"
+            );
+
+
+            demoTx.Timestamp = DateTime.UtcNow.AddSeconds(-61);
+            demoTx.Signature = alicewallet.Sign(demoTx.GetDataToSign());
+
+
+            int removed =
+                blockChainService.Mempool.RemoveExpiredTransactions();
+
+            Console.WriteLine(
+                $"Видалено прострочених транзакцій: {removed}"
+            );
+
+
+            var retryTx = transactionService.CreateTransaction(
+                alicewallet.Address,
+                charliewallet.Address,
+                50,
+                0,
+                alicewallet
+            );
+
+            var retryResult =
+                transactionService.ValidateTransactionBalance(
+                    retryTx,
+                    blockChainService.Chain,
+                    blockChainService.Mempool.Pending.ToList()
+                );
+
+            Console.WriteLine(
+                $"Повторний переказ на 50 монет: " +
+                $"{(retryResult.isValid ? "тепер доступний" : retryResult.errorMessage)}"
+            );
+
+            if (retryResult.isValid)
+            {
+                blockChainService.Mempool.AddTransaction(retryTx);
+            }
+
+            displayService.DisplayMempool(blockChainService.Mempool);
 
             break;
 

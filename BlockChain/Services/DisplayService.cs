@@ -1,4 +1,5 @@
-﻿using System;
+﻿
+using System;
 using BlockChain.Models;
 
 namespace BlockChain
@@ -18,10 +19,15 @@ namespace BlockChain
                 Console.WriteLine($"PrevHash: {block.PrevHash}");
                 Console.WriteLine($"TimeStamp: {block.TimeStamp:O}");
                 Console.WriteLine($"Nonce: {block.Nonce}");
-                Console.WriteLine($"Mining Duration: {block.MiningDuraction} seconds");
-                Console.WriteLine($"Difficulty: {block.DifficultyAtMining}");
+                Console.WriteLine(
+                    $"Mining Duration: {block.MiningDuraction} seconds"
+                );
+                Console.WriteLine(
+                    $"Difficulty: {block.DifficultyAtMining}"
+                );
 
-                if (block.Transactions != null && block.Transactions.Count > 0)
+                if (block.Transactions != null &&
+                    block.Transactions.Count > 0)
                 {
                     Console.WriteLine("Transactions:");
 
@@ -35,18 +41,37 @@ namespace BlockChain
             }
         }
 
-        public void DisplayMempool(List<Transaction> mempool)
+        public void DisplayMempool(Mempool mempool)
         {
             Console.WriteLine("\n========== MEMPOOL ==========");
+
+            Console.WriteLine(
+                $"Кількість транзакцій: {mempool.Count}"
+            );
+
+            Console.WriteLine(
+                $"Усього видалено прострочених транзакцій: " +
+                $"{mempool.TotalExpiredTransactions}"
+            );
+
             if (mempool.Count == 0)
             {
                 Console.WriteLine("Mempool is empty.");
                 return;
             }
 
-            foreach (var transaction in mempool)
+            foreach (var transaction in mempool.Pending)
             {
+                var waitingTime =
+                    DateTime.UtcNow - transaction.Timestamp;
+
                 Console.WriteLine($"  - {transaction}");
+
+                Console.WriteLine(
+                    $"    Час очікування: " +
+                    $"{Math.Max(0, waitingTime.TotalSeconds):F1} сек. " +
+                    "(ліміт 60 сек.)"
+                );
             }
         }
     }

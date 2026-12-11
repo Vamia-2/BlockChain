@@ -39,7 +39,6 @@ namespace BlockChain
             AddGenesisBlock();
         }
 
-        // Створення першого блоку
         private void AddGenesisBlock()
         {
             var genesisBlock = new Block
@@ -58,18 +57,14 @@ namespace BlockChain
             Chain.Add(genesisBlock);
         }
 
-        // Розрахунок поточної винагороди майнера з урахуванням халвінгу
         public decimal GetCurrentReward()
         {
-            // Кількість блоків без Genesis Block
-            int minedBlocks = Chain.Count - 1;
 
-            // Кількість халвінгів: один раз на кожні 5 блоків
+            int minedBlocks = Chain.Count - 1;
             int halvings = minedBlocks / 5;
 
             decimal reward = _miningReward;
 
-            // Зменшення винагороди вдвічі
             for (int i = 0; i < halvings; i++)
             {
                 reward /= 2;
@@ -78,10 +73,20 @@ namespace BlockChain
             return reward;
         }
 
-        // Майнінг блоку з транзакціями з Mempool + комісії
         public void MineBlock(string minerAddress)
         {
-            var pendingTransactions = Mempool.PeekTransactions(_maxTransactionsPerBlock);
+
+            int removed = Mempool.RemoveExpiredTransactions();
+
+            if (removed > 0)
+            {
+                Console.WriteLine(
+                    $"Перед майнінгом видалено транзакцій: {removed}"
+                );
+            }
+
+            var pendingTransactions =
+                Mempool.PeekTransactions(_maxTransactionsPerBlock);
 
             if (pendingTransactions.Count == 0)
             {
@@ -91,10 +96,8 @@ namespace BlockChain
 
             var totalFee = pendingTransactions.Sum(tx => tx.Fee);
 
-            // Отримуємо поточну винагороду
             var currentReward = GetCurrentReward();
 
-            // Створюємо coinbase-транзакцію для майнера
             var coinbaseTransaction =
                 Transaction.CreateCoinbaseTransaction(
                     minerAddress,
@@ -104,10 +107,11 @@ namespace BlockChain
             pendingTransactions.Insert(0, coinbaseTransaction);
 
             AddBlock(pendingTransactions, minerAddress, "Mined Block");
+
             Mempool.RemoveTransactions(pendingTransactions);
         }
 
-        // Додавання блоку з транзакціями та MerkleRoot
+
         public void AddBlock(
             List<Transaction> transactions,
             string author = "Miner",
@@ -145,7 +149,7 @@ namespace BlockChain
             return _balanceService.GetBalance(address, Chain);
         }
 
-        // Автоматична зміна складності
+
         private void AdjustDifficulty()
         {
             var recentBlock = Chain
@@ -170,7 +174,7 @@ namespace BlockChain
             }
         }
 
-        // Історія складності майнінгу
+
         public void PrintDifficultyHistory()
         {
             foreach (var block in Chain)
@@ -183,14 +187,14 @@ namespace BlockChain
             }
         }
 
-        // Перевірка правильності блокчейна
+
         public bool IsChainValid()
         {
             for (int i = 0; i < Chain.Count; i++)
             {
                 var currentBlock = Chain[i];
 
-                // Перевірка MerkleRoot
+
                 var recalculatedMerkle =
                     _merkleService.ComputeMerkleRoot(
                         currentBlock.Transactions ?? new List<Transaction>()
@@ -199,18 +203,17 @@ namespace BlockChain
                 if (currentBlock.MerkleRoot != recalculatedMerkle)
                     return false;
 
-                // Перевірка хешу
+
                 if (currentBlock.Hash !=
                     _hashingService.ComputerBlockHash(currentBlock))
                     return false;
 
-                // Перевірка складності
                 var target = new string('0', currentBlock.DifficultyAtMining);
 
                 if (!currentBlock.Hash.StartsWith(target))
                     return false;
 
-                // Перевірка зв'язку з попереднім блоком
+
                 if (i > 0)
                 {
                     var previousBlock = Chain[i - 1];
@@ -278,7 +281,6 @@ namespace BlockChain
             return true;
         }
 
-        // ================= АУДИТ БЛОКЧЕЙНА =================
         public AuditReport AuditBlockchain()
         {
             var report = new AuditReport { BlockCount = Chain.Count };
@@ -419,7 +421,7 @@ namespace BlockChain
             return report;
         }
 
-        // ================= АУДИТ ЕКОНОМІКИ БЛОКЧЕЙНА =================
+
         public EconomyAuditReport AuditEconomy(
             IEnumerable<Wallet>? knownWallets = null)
         {

@@ -1,3 +1,4 @@
+
 using BlockChain.Services;
 
 namespace BlockChain.Models
@@ -6,7 +7,9 @@ namespace BlockChain.Models
     {
         private readonly List<Transaction> _transactions;
         private readonly TransactionService _transactionService;
-        public static readonly TimeSpan TransactionLifetime = TimeSpan.FromSeconds(60);
+
+        public static readonly TimeSpan TransactionLifetime =
+            TimeSpan.FromSeconds(60);
 
         public Mempool(TransactionService transactionService)
         {
@@ -15,14 +18,17 @@ namespace BlockChain.Models
         }
 
         public int Count => _transactions.Count;
-        public int TotalExpiredTransactions { get; private set; }
-        public IReadOnlyList<Transaction> Pending => _transactions.AsReadOnly();
 
-        // Прострочені транзакції вилучаються, а кошти автоматично розблоковуються:
-        // баланс резервується лише транзакціями, що залишилися в Mempool.
+        public int TotalExpiredTransactions { get; private set; }
+
+        public IReadOnlyList<Transaction> Pending =>
+            _transactions.AsReadOnly();
+
+        // Видалення транзакцій, які очікують понад 60 секунд.
         public int RemoveExpiredTransactions()
         {
             var now = DateTime.UtcNow;
+
             var expired = _transactions
                 .Where(t => now - t.Timestamp >= TransactionLifetime)
                 .ToList();
@@ -30,36 +36,66 @@ namespace BlockChain.Models
             if (expired.Count == 0)
                 return 0;
 
-            var expiredIds = new HashSet<string>(expired.Select(t => t.Id));
-            _transactions.RemoveAll(t => expiredIds.Contains(t.Id));
+            var expiredIds = new HashSet<string>(
+                expired.Select(t => t.Id)
+            );
+
+            _transactions.RemoveAll(
+                t => expiredIds.Contains(t.Id)
+            );
+
             TotalExpiredTransactions += expired.Count;
-            Console.WriteLine($"Mempool: видалено прострочених транзакцій: {expired.Count}.");
+
+            Console.WriteLine(
+                $"Mempool: видалено прострочених транзакцій: {expired.Count}."
+            );
+
             return expired.Count;
         }
 
-        public (bool isValid, string errorMessage) AddTransaction(Transaction transaction)
+        // Додавання транзакції.
+        public (bool isValid, string errorMessage) AddTransaction(
+            Transaction transaction)
         {
+            // Спочатку очищаємо Mempool.
             RemoveExpiredTransactions();
-            var validationResult = _transactionService.ValidateTransaction(transaction);
+
+            var validationResult =
+                _transactionService.ValidateTransaction(transaction);
+
             if (!validationResult.isValid)
                 return (false, validationResult.errorMessage);
 
             if (_transactions.Any(t => t.Id == transaction.Id))
-                return (false, "Transaction already exists in the mempool.");
+            {
+                return (
+                    false,
+                    "Transaction already exists in the mempool."
+                );
+            }
 
             _transactions.Add(transaction);
+
             return (true, null);
         }
 
         public List<Transaction> PeekTransactions(int max)
         {
-            return _transactions.OrderByDescending(order => order.Fee).Take(max).ToList();
+            return _transactions
+                .OrderByDescending(order => order.Fee)
+                .Take(max)
+                .ToList();
         }
 
         public void RemoveTransactions(List<Transaction> transactions)
         {
-            var idsToRemove = new HashSet<string>(transactions.Select(t => t.Id));
-            _transactions.RemoveAll(t => idsToRemove.Contains(t.Id));
+            var idsToRemove = new HashSet<string>(
+                transactions.Select(t => t.Id)
+            );
+
+            _transactions.RemoveAll(
+                t => idsToRemove.Contains(t.Id)
+            );
         }
     }
 }
