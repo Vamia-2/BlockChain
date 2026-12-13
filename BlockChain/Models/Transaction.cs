@@ -35,7 +35,6 @@ namespace BlockChain.Models
             Fee = fee;
         }
 
-        // Статичний метод для створення coinbase транзакції, яка використовується для винагороди майнера за додавання нового блоку до блокчейну
         public static Transaction CreateCoinbaseTransaction(string minerAddress, decimal amount)
         {
             var tx = new Transaction("COINBASE", minerAddress, amount, null, 0);
@@ -43,14 +42,12 @@ namespace BlockChain.Models
             return tx;
         }
 
-        // Метод для отримання даних транзакції у вигляді масиву байтів, які будуть підписані відправником (Скріншот 4)
         public byte[] GetDataToSign()
         {
             string dataToSign = $"{From}|{To}|{Amount}|{Fee}|{Timestamp}|{Id}";
             return Encoding.UTF8.GetBytes(dataToSign);
         }
 
-        // (Скріншот 4)
         public string ToRawString()
         {
             return $"{Id}|{From}|{To}|{Amount}|{Fee}|{Timestamp}";

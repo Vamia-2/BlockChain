@@ -90,7 +90,7 @@ while (true)
     Console.WriteLine("8. Audit Blockchain");
     Console.WriteLine("9. Economy Audit");
     Console.WriteLine("10. Check Peers");
-    Console.WriteLine("11. Mining Statistics");   // НОВЕ
+    Console.WriteLine("11. Mining Statistics");
     Console.WriteLine("12. Sync Chain");
     Console.WriteLine("0. Exit");
 

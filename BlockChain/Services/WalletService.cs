@@ -13,11 +13,9 @@ namespace BlockChain.Services
             var publicKey = ecdsa.ExportSubjectPublicKeyInfo();
             var address = GetAddress(publicKey);
 
-            // Правильний порядок: publicKey, потім privateKey
             return new Wallet(name, address, publicKey, privateKey);
         }
 
-        // (Скріншот 3: довжина 40 символів)
         public string GetAddress(byte[] publicKey)
         {
             byte[] hash = SHA256.HashData(publicKey);
@@ -36,7 +34,6 @@ namespace BlockChain.Services
             return ecdsa.VerifyData(data, signature, HashAlgorithmName.SHA256);
         }
 
-        // (Скріншот 3: перевірка довжини 40 символів та hex)
         public static bool IsValidAddress(string address)
         {
             if (string.IsNullOrEmpty(address) || address.Length != 40)

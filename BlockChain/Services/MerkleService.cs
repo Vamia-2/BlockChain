@@ -21,20 +21,18 @@ namespace BlockChain.Services
                 {
                     if (i + 1 < transactionHashes.Count)
                     {
-                        // Об'єднуємо два хеші та обчислюємо їхній хеш
                         var combinedHash = _hashingService.ComputeHash(transactionHashes[i] + transactionHashes[i + 1]);
                         newLevel.Add(combinedHash);
                     }
                     else
                     {
-                        // Якщо кількість хешів непарна, дублюємо останній хеш
                         newLevel.Add(transactionHashes[i]);
                     }
                 }
                 transactionHashes = newLevel;
             }
 
-            return transactionHashes[0]; // Повертаємо корінь дерева Меркла
+            return transactionHashes[0];
         }
     }
 }
