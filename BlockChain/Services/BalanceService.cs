@@ -4,7 +4,6 @@ namespace BlockChain.Services
 {
     public class BalanceService
     {
-        // Метод для отримання балансу певної адреси на основі списку блоків у блокчейні
         public decimal GetBalance(string address, List<Block> chain)
         {
             decimal balance = 0;
@@ -24,8 +23,6 @@ namespace BlockChain.Services
             }
             return balance;
         }
-
-        // Метод для перевірки, чи має певна адреса достатньо балансу (сума + комісія) з урахуванням мемпулу
         public bool HasSufficientBalance(string address, decimal totalRequired, List<Block> chain, List<Transaction> mempool, string? excludeTransactionId = null)
         {
             var balance = GetBalance(address, chain);

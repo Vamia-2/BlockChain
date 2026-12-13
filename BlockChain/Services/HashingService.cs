@@ -9,7 +9,6 @@ namespace BlockChain
     {
         public string ComputerBlockHash(Block block)
         {
-            // Формуємо рядок даних блоку для хешування з використанням MerkleRoot (зі скріншота)
             var blockData = $"{block.Index}{block.PrevHash}{block.TimeStamp.ToString("o")}{block.MerkleRoot}{block.Nonce}{block.DifficultyAtMining}";
             return ComputeHash(blockData);
         }
