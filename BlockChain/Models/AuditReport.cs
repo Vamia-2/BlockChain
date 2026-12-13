@@ -27,4 +27,15 @@
         public decimal TotalFeesPaid { get; set; }
         public decimal TotalMinedCoins { get; set; }
     }
+
+    public class MiningStatsReport
+    {
+        public int MinedBlocks { get; set; }
+
+        public decimal TotalCoinbaseAmount { get; set; }
+
+        public decimal TotalFeesInCoinbase { get; set; }
+
+        public decimal TotalCreatedCoins => TotalCoinbaseAmount - TotalFeesInCoinbase;
+    }
 }

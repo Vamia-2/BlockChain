@@ -545,6 +545,41 @@ namespace BlockChain
             return report;
         }
 
+        public MiningStatsReport GetMiningStatistics()
+        {
+            var report = new MiningStatsReport();
+
+            foreach (var block in Chain)
+            {
+                var transactions = block.Transactions ?? new List<Transaction>();
+                var coinbaseTxs = transactions.Where(t => t.IsCoinbase).ToList();
+
+                if (coinbaseTxs.Count == 0)
+                    continue;
+
+                report.MinedBlocks++;
+                report.TotalCoinbaseAmount += coinbaseTxs.Sum(t => t.Amount);
+                report.TotalFeesInCoinbase +=
+                    transactions.Where(t => !t.IsCoinbase).Sum(t => t.Fee);
+            }
+
+            return report;
+        }
+
+        public MiningStatsReport PrintMiningStatistics()
+        {
+            var report = GetMiningStatistics();
+
+            Console.WriteLine("\n========== СТАТИСТИКА МАЙНІНГУ ==========");
+            Console.WriteLine($"Замайнено блоків:                 {report.MinedBlocks}");
+            Console.WriteLine($"Сума coinbase-транзакцій:         {report.TotalCoinbaseAmount}");
+            Console.WriteLine($"  з них комісії (не нові монети): {report.TotalFeesInCoinbase}");
+            Console.WriteLine($"Створено монет у блокчейні:       {report.TotalCreatedCoins}");
+            Console.WriteLine("=========================================\n");
+
+            return report;
+        }
+
         private void PrintEconomyReport(
             EconomyAuditReport report,
             IEnumerable<Wallet>? knownWallets = null)
