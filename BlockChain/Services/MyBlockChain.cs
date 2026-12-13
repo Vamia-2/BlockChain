@@ -73,9 +73,9 @@ namespace BlockChain
             return reward;
         }
 
-        public void MineBlock(string minerAddress)
-        {
 
+        public Block MineBlock(string minerAddress)
+        {
             int removed = Mempool.RemoveExpiredTransactions();
 
             if (removed > 0)
@@ -88,43 +88,49 @@ namespace BlockChain
             var pendingTransactions =
                 Mempool.PeekTransactions(_maxTransactionsPerBlock);
 
-            if (pendingTransactions.Count == 0)
-            {
-                Console.WriteLine("No transactions to mine.");
-                return;
-            }
-
             var totalFee = pendingTransactions.Sum(tx => tx.Fee);
-
-            var currentReward = GetCurrentReward();
 
             var coinbaseTransaction =
                 Transaction.CreateCoinbaseTransaction(
                     minerAddress,
-                    currentReward + totalFee
+                    GetCurrentReward() + totalFee
                 );
 
             pendingTransactions.Insert(0, coinbaseTransaction);
 
-            AddBlock(pendingTransactions, minerAddress, "Mined Block");
+            var newBlock = AddBlock(
+                pendingTransactions,
+                minerAddress,
+                "Mined Block"
+            );
 
             Mempool.RemoveTransactions(pendingTransactions);
+
+            return newBlock;
         }
 
 
-        public void AddBlock(
+
+
+        public Block AddBlock(
             List<Transaction> transactions,
             string author = "Miner",
             string data = "Transaction block")
         {
             if (!ValidateBlockTransaction(transactions, Chain))
             {
-                throw new InvalidOperationException("Invalid transactions in the block.");
+                throw new InvalidOperationException(
+                    "Invalid transactions in the block."
+                );
             }
 
-            var transactionCopy = new List<Transaction>(transactions);
+            var transactionCopy =
+                new List<Transaction>(transactions);
+
             var lastBlock = Chain[Chain.Count - 1];
-            var merkleRoot = _merkleService.ComputeMerkleRoot(transactionCopy);
+
+            var merkleRoot =
+                _merkleService.ComputeMerkleRoot(transactionCopy);
 
             var newBlock = new Block
             {
@@ -139,10 +145,14 @@ namespace BlockChain
             };
 
             _miningService.MineBlock(newBlock, _difficulty);
+
             Chain.Add(newBlock);
 
             AdjustDifficulty();
+
+            return newBlock;
         }
+
 
         public decimal GetBalance(string address)
         {
@@ -188,51 +198,108 @@ namespace BlockChain
         }
 
 
-        public bool IsChainValid()
+        private bool ValidateBlock(Block block, List<Block> chain)
         {
-            for (int i = 0; i < Chain.Count; i++)
+            if (block == null ||
+                block.Transactions == null ||
+                block.Transactions.Count == 0)
             {
-                var currentBlock = Chain[i];
+                return false;
+            }
+
+            if (!ValidateBlockTransaction(block.Transactions, chain))
+            {
+                return false;
+            }
+
+            var lastBlock = chain.Last();
+
+            if (block.Index != lastBlock.Index + 1)
+                return false;
+
+            if (block.PrevHash != lastBlock.Hash)
+                return false;
+
+            if (block.Hash !=
+                _hashingService.ComputerBlockHash(block))
+            {
+                return false;
+            }
+
+            if (block.Hash.Substring(0, block.DifficultyAtMining)
+                != new string('0', block.DifficultyAtMining))
+            {
+                return false;
+            }
+
+            if (block.MerkleRoot !=
+                _merkleService.ComputeMerkleRoot(block.Transactions))
+            {
+                return false;
+            }
+
+            return true;
+        }
 
 
-                var recalculatedMerkle =
-                    _merkleService.ComputeMerkleRoot(
-                        currentBlock.Transactions ?? new List<Transaction>()
+        public bool TryAddBlock(Block block)
+        {
+            if (!ValidateBlock(block, Chain))
+            {
+                return false;
+            }
+
+            Chain.Add(block);
+
+            AdjustDifficulty();
+
+            RevalidateMempool();
+
+            return true;
+        }
+
+
+        private void RevalidateMempool()
+        {
+            var rejectedTransactions = new List<Transaction>();
+
+            foreach (var transaction in Mempool.Pending)
+            {
+                var validationResult =
+                    _transactionService.ValidateTransactionBalance(
+                        transaction,
+                        Chain,
+                        Mempool.Pending.ToList()
                     );
 
-                if (currentBlock.MerkleRoot != recalculatedMerkle)
-                    return false;
-
-
-                if (currentBlock.Hash !=
-                    _hashingService.ComputerBlockHash(currentBlock))
-                    return false;
-
-                var target = new string('0', currentBlock.DifficultyAtMining);
-
-                if (!currentBlock.Hash.StartsWith(target))
-                    return false;
-
-
-                if (i > 0)
+                if (!validationResult.isValid)
                 {
-                    var previousBlock = Chain[i - 1];
-
-                    if (currentBlock.PrevHash != previousBlock.Hash)
-                        return false;
-
-                    if (currentBlock.Index != previousBlock.Index + 1)
-                        return false;
+                    rejectedTransactions.Add(transaction);
                 }
-                else
+            }
+
+            Mempool.RemoveTransactions(rejectedTransactions);
+        }
+
+
+        public bool IsChainValid()
+        {
+            if (Chain == null || Chain.Count == 0)
+                return false;
+
+            for (int i = 1; i < Chain.Count; i++)
+            {
+                if (!ValidateBlock(
+                    Chain[i],
+                    Chain.Take(i).ToList()))
                 {
-                    if (currentBlock.PrevHash != "0")
-                        return false;
+                    return false;
                 }
             }
 
             return true;
         }
+
 
         private bool ValidateBlockTransaction(
             List<Transaction> transactions,

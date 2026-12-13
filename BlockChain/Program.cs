@@ -1,26 +1,81 @@
-﻿
+﻿using System.Text;
 using BlockChain;
 using BlockChain.Models;
 using BlockChain.Services;
-
-Console.OutputEncoding = System.Text.Encoding.UTF8;
-Console.InputEncoding = System.Text.Encoding.UTF8;
-
+Console.OutputEncoding = Encoding.UTF8;
+Console.InputEncoding = Encoding.UTF8;
 var blockChainService = new MyBlockChain();
 var displayService = new DisplayService();
 var transactionService = new TransactionService();
 var balanceService = new BalanceService();
 var walletService = new WalletService();
 
+int port;
+
+while (true)
+{
+    Console.Write("Введіть порт свого вузла: ");
+
+    if (int.TryParse(Console.ReadLine(), out port) &&
+        port is >= 1 and <= 65535)
+    {
+        break;
+    }
+
+    Console.WriteLine("Некоректний порт. Спробуйте ще раз.");
+}
+
+int otherPort;
+
+while (true)
+{
+    Console.Write("Введіть порт іншого вузла: ");
+
+    if (int.TryParse(Console.ReadLine(), out otherPort) &&
+        otherPort is >= 1 and <= 65535 &&
+        otherPort != port)
+    {
+        break;
+    }
+
+    Console.WriteLine("Некоректний порт. Спробуйте ще раз.");
+}
+
+
+var p2pService = new P2pService(blockChainService, port);
+
+
+p2pService.AddPeer("127.0.0.1", otherPort);
+
+try
+{
+    p2pService.StartListening();
+
+    Console.WriteLine(
+        $"P2P-вузол запущено на порту {port}.");
+
+    Console.WriteLine(
+        $"Додано вузол 127.0.0.1:{otherPort}");
+}
+catch (Exception ex)
+{
+    Console.WriteLine(
+        $"Помилка запуску P2P: {ex.Message}");
+
+    return;
+}
+
 var bobwallet = walletService.CreateWallet("Bob");
 var alicewallet = walletService.CreateWallet("Alice");
 var charliewallet = walletService.CreateWallet("Charlie");
 
-var wallets = new List<Wallet> { alicewallet, bobwallet, charliewallet };
+var wallets = new List<Wallet>
+{
+    alicewallet,
+    bobwallet,
+    charliewallet
+};
 
-// Початковий баланс Alice = 50 монет
-var initTx = Transaction.CreateCoinbaseTransaction(alicewallet.Address, 50);
-blockChainService.AddBlock(new List<Transaction> { initTx }, "System", "Initial balance");
 
 while (true)
 {
@@ -34,306 +89,234 @@ while (true)
     Console.WriteLine("7. Print Difficulty History");
     Console.WriteLine("8. Audit Blockchain");
     Console.WriteLine("9. Economy Audit");
-    Console.WriteLine("10. Test Signature Forgery");
-    Console.WriteLine("11. Test Mempool Expiration");
+    Console.WriteLine("10. Check Peers");
     Console.WriteLine("0. Exit");
+
     Console.Write("\nChoose option: ");
 
     var enter = Console.ReadLine();
 
     switch (enter)
     {
+
         case "1":
-            blockChainService.Mempool.RemoveExpiredTransactions();
-            Console.WriteLine("Select sender: 1 - Alice, 2 - Bob, 3 - Charlie (default: Alice)");
-            var senderChoice = Console.ReadLine();
-
-            var sender = senderChoice switch
             {
-                "2" => bobwallet,
-                "3" => charliewallet,
-                _ => alicewallet
-            };
+                blockChainService.Mempool.RemoveExpiredTransactions();
 
-            Console.WriteLine("Select recipient: 1 - Alice, 2 - Bob, 3 - Charlie (default: Bob)");
-            var recipientChoice = Console.ReadLine();
+                Console.WriteLine(
+                    "Select sender: 1 - Alice, 2 - Bob, 3 - Charlie (default: Alice)");
 
-            var recipient = recipientChoice switch
-            {
-                "1" => alicewallet,
-                "3" => charliewallet,
-                _ => bobwallet
-            };
+                var senderChoice = Console.ReadLine();
 
-            Console.Write($"Enter amount from {sender.Name} to {recipient.Name}: ");
-
-            if (!decimal.TryParse(Console.ReadLine(), out decimal amount))
-            {
-                Console.WriteLine("Invalid amount format.");
-                break;
-            }
-
-            Console.Write("Enter transaction fee: ");
-
-            if (!decimal.TryParse(Console.ReadLine(), out decimal fee))
-            {
-                Console.WriteLine("Invalid fee format.");
-                break;
-            }
-
-            try
-            {
-                var tx = transactionService.CreateTransaction(
-                    sender.Address,
-                    recipient.Address,
-                    amount,
-                    fee,
-                    sender
-                );
-
-                var balanceCheck = transactionService.ValidateTransactionBalance(
-                    tx,
-                    blockChainService.Chain,
-                    blockChainService.Mempool.Pending.ToList()
-                );
-
-                if (!balanceCheck.isValid)
+                var sender = senderChoice switch
                 {
-                    Console.WriteLine($"Error: {balanceCheck.errorMessage}");
+                    "2" => bobwallet,
+                    "3" => charliewallet,
+                    _ => alicewallet
+                };
+
+                Console.WriteLine(
+                    "Select recipient: 1 - Alice, 2 - Bob, 3 - Charlie (default: Bob)");
+
+                var recipientChoice = Console.ReadLine();
+
+                var recipient = recipientChoice switch
+                {
+                    "1" => alicewallet,
+                    "3" => charliewallet,
+                    _ => bobwallet
+                };
+
+                Console.Write(
+                    $"Enter amount from {sender.Name} to {recipient.Name}: ");
+
+                if (!decimal.TryParse(
+                    Console.ReadLine(), out decimal amount))
+                {
+                    Console.WriteLine("Invalid amount format.");
                     break;
                 }
 
-                var addResult = blockChainService.Mempool.AddTransaction(tx);
+                Console.Write("Enter transaction fee: ");
 
-                if (addResult.isValid)
+                if (!decimal.TryParse(
+                    Console.ReadLine(), out decimal fee))
                 {
-                    Console.WriteLine("Transaction added to Mempool!");
+                    Console.WriteLine("Invalid fee format.");
+                    break;
                 }
-                else
+
+                try
                 {
-                    Console.WriteLine($"Error: {addResult.errorMessage}");
+                    var tx = transactionService.CreateTransaction(
+                        sender.Address,
+                        recipient.Address,
+                        amount,
+                        fee,
+                        sender
+                    );
+
+                    var balanceCheck =
+                        transactionService.ValidateTransactionBalance(
+                            tx,
+                            blockChainService.Chain,
+                            blockChainService.Mempool.Pending.ToList()
+                        );
+
+                    if (!balanceCheck.isValid)
+                    {
+                        Console.WriteLine(
+                            $"Error: {balanceCheck.errorMessage}");
+
+                        break;
+                    }
+
+                    var addResult =
+                        blockChainService.Mempool.AddTransaction(tx);
+
+                    if (addResult.isValid)
+                    {
+                        Console.WriteLine(
+                            "Transaction added to Mempool!");
+                    }
+                    else
+                    {
+                        Console.WriteLine(
+                            $"Error: {addResult.errorMessage}");
+                    }
                 }
-            }
-            catch (ArgumentException ex)
-            {
-                Console.WriteLine($"Validation error: {ex.Message}");
+                catch (ArgumentException ex)
+                {
+                    Console.WriteLine(
+                        $"Validation error: {ex.Message}");
+                }
+
+                break;
             }
 
-            break;
 
         case "2":
-            Console.WriteLine(
-                $"Поточна винагорода майнера: {blockChainService.GetCurrentReward()} монет"
-            );
-
-            blockChainService.MineBlock(charliewallet.Address);
-
-            Console.WriteLine("Mining finished!");
-            break;
-
-        case "3":
-            displayService.DisplayChain(blockChainService);
-            break;
-
-        case "4":
-            blockChainService.Mempool.RemoveExpiredTransactions();
-            displayService.DisplayMempool(blockChainService.Mempool);
-            break;
-
-        case "5":
-            Console.WriteLine(
-                $"Alice ({alicewallet.Address}): {balanceService.GetBalance(alicewallet.Address, blockChainService.Chain)}"
-            );
-
-            Console.WriteLine(
-                $"Bob ({bobwallet.Address}): {balanceService.GetBalance(bobwallet.Address, blockChainService.Chain)}"
-            );
-
-            Console.WriteLine(
-                $"Charlie ({charliewallet.Address}): {balanceService.GetBalance(charliewallet.Address, blockChainService.Chain)}"
-            );
-
-            break;
-
-        case "6":
-            bool isValid = blockChainService.IsChainValid();
-            Console.WriteLine($"Is blockchain valid? {isValid}");
-            break;
-
-        case "7":
-            blockChainService.PrintDifficultyHistory();
-            break;
-
-        case "8":
-            blockChainService.AuditBlockchain();
-            break;
-
-        case "9":
-            blockChainService.AuditEconomy(wallets);
-            break;
-
-        case "10":
-            var tamperedTx = transactionService.CreateTransaction(
-                alicewallet.Address,
-                bobwallet.Address,
-                10,
-                1,
-                alicewallet
-            );
-
-            tamperedTx.Amount = 40; // Зловмисник змінює суму після підпису
-
-            var resLevel1 = blockChainService.Mempool.AddTransaction(tamperedTx);
-
-            Console.WriteLine(
-                $"Результат додавання у Mempool: isValid = {resLevel1.isValid}, Причина = \"{resLevel1.errorMessage}\""
-            );
-
-            var forgedTxA = new Transaction(
-                alicewallet.Address,
-                bobwallet.Address,
-                15,
-                alicewallet.PublicKey,
-                1
-            );
-
-            forgedTxA.Signature = bobwallet.Sign(forgedTxA.GetDataToSign());
-
-            var resLevel2A = blockChainService.Mempool.AddTransaction(forgedTxA);
-
-            Console.WriteLine(
-                $"Результат додавання у Mempool: isValid = {resLevel2A.isValid}, Причина = \"{resLevel2A.errorMessage}\""
-            );
-
-            var forgedTxB = new Transaction(
-                alicewallet.Address,
-                bobwallet.Address,
-                15,
-                bobwallet.PublicKey,
-                1
-            );
-
-            forgedTxB.Signature = bobwallet.Sign(forgedTxB.GetDataToSign());
-
-            var resLevel2B = blockChainService.Mempool.AddTransaction(forgedTxB);
-
-            Console.WriteLine(
-                $"Результат додавання у Mempool: isValid = {resLevel2B.isValid}, Причина = \"{resLevel2B.errorMessage}\""
-            );
-
-            try
-            {
-                var coinbase = Transaction.CreateCoinbaseTransaction(
-                    charliewallet.Address,
-                    11
-                );
-
-                blockChainService.AddBlock(
-                    new List<Transaction> { coinbase, forgedTxA },
-                    charliewallet.Address
-                );
-            }
-            catch (InvalidOperationException ex)
             {
                 Console.WriteLine(
-                    $"Блокчейн відхилив блок: \"{ex.Message}\""
-                );
+                    $"Поточна винагорода майнера: " +
+                    $"{blockChainService.GetCurrentReward()} монет");
+
+                try
+                {
+                    var newBlock =
+                        blockChainService.MineBlock(
+                            charliewallet.Address);
+
+                    if (newBlock != null)
+                    {
+                        Console.WriteLine("Mining finished!");
+
+                        Console.WriteLine(
+                            $"Block #{newBlock.Index} created.");
+
+                        await p2pService.SendBroadcastAsync(
+                            "Block",
+                            newBlock
+                        );
+                    }
+                }
+                catch (InvalidOperationException ex)
+                {
+                    Console.WriteLine(
+                        $"Mining error: {ex.Message}");
+                }
+
+                break;
             }
 
-            break;
 
-        case "11":
-            Console.WriteLine(
-                "\n========== MEMPOOL EXPIRATION DEMO =========="
-            );
-
-            blockChainService.Mempool.RemoveExpiredTransactions();
+        case "3":
+            {
+                displayService.DisplayChain(blockChainService);
+                break;
+            }
 
 
-            var demoTx = transactionService.CreateTransaction(
-                alicewallet.Address,
-                bobwallet.Address,
-                50,
-                0,
-                alicewallet
-            );
-
-            var demoAdd = blockChainService.Mempool.AddTransaction(demoTx);
-
-            Console.WriteLine(
-                $"Перша транзакція: " +
-                $"{(demoAdd.isValid ? "додана до Mempool" : demoAdd.errorMessage)}"
-            );
-
-
-            var blockedTx = transactionService.CreateTransaction(
-                alicewallet.Address,
-                charliewallet.Address,
-                1,
-                0,
-                alicewallet
-            );
-
-            var blockedResult =
-                transactionService.ValidateTransactionBalance(
-                    blockedTx,
-                    blockChainService.Chain,
-                    blockChainService.Mempool.Pending.ToList()
-                );
-
-            Console.WriteLine(
-                $"Другий переказ: " +
-                $"{(blockedResult.isValid ? "дозволено" : "відхилено — " + blockedResult.errorMessage)}"
-            );
-
-
-            demoTx.Timestamp = DateTime.UtcNow.AddSeconds(-61);
-            demoTx.Signature = alicewallet.Sign(demoTx.GetDataToSign());
-
-
-            int removed =
+        case "4":
+            {
                 blockChainService.Mempool.RemoveExpiredTransactions();
 
-            Console.WriteLine(
-                $"Видалено прострочених транзакцій: {removed}"
-            );
+                displayService.DisplayMempool(
+                    blockChainService.Mempool);
 
-
-            var retryTx = transactionService.CreateTransaction(
-                alicewallet.Address,
-                charliewallet.Address,
-                50,
-                0,
-                alicewallet
-            );
-
-            var retryResult =
-                transactionService.ValidateTransactionBalance(
-                    retryTx,
-                    blockChainService.Chain,
-                    blockChainService.Mempool.Pending.ToList()
-                );
-
-            Console.WriteLine(
-                $"Повторний переказ на 50 монет: " +
-                $"{(retryResult.isValid ? "тепер доступний" : retryResult.errorMessage)}"
-            );
-
-            if (retryResult.isValid)
-            {
-                blockChainService.Mempool.AddTransaction(retryTx);
+                break;
             }
 
-            displayService.DisplayMempool(blockChainService.Mempool);
 
+        case "5":
+            {
+                Console.WriteLine(
+                    $"Alice ({alicewallet.Address}): " +
+                    $"{balanceService.GetBalance(
+                        alicewallet.Address,
+                        blockChainService.Chain)}");
+
+                Console.WriteLine(
+                    $"Bob ({bobwallet.Address}): " +
+                    $"{balanceService.GetBalance(
+                        bobwallet.Address,
+                        blockChainService.Chain)}");
+
+                Console.WriteLine(
+                    $"Charlie ({charliewallet.Address}): " +
+                    $"{balanceService.GetBalance(
+                        charliewallet.Address,
+                        blockChainService.Chain)}");
+
+                break;
+            }
+
+
+        case "6":
+            {
+                bool isValid =
+                    blockChainService.IsChainValid();
+
+                Console.WriteLine(
+                    $"Is blockchain valid? {isValid}");
+
+                break;
+            }
+
+
+        case "7":
+            {
+                blockChainService.PrintDifficultyHistory();
+                break;
+            }
+
+
+        case "8":
+            {
+                blockChainService.AuditBlockchain();
+                break;
+            }
+
+
+        case "9":
+            {
+                blockChainService.AuditEconomy(wallets);
+                break;
+            }
+        case "10":
+            await p2pService.CheckPeersAsync();
             break;
 
         case "0":
-            Console.WriteLine("Goodbye!");
-            return;
+            {
+                Console.WriteLine("Goodbye!");
+                return;
+            }
 
         default:
-            Console.WriteLine("Invalid option.");
-            break;
+            {
+                Console.WriteLine("Invalid option.");
+                break;
+            }
     }
 }
