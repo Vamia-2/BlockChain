@@ -287,8 +287,6 @@ namespace BlockChain
             return IsChainValid(Chain);
         }
 
-
-        // Перевірка довільного ланцюга (власного або отриманого від іншого вузла)
         public bool IsChainValid(List<Block> chain)
         {
             if (chain == null || chain.Count == 0)
@@ -308,7 +306,6 @@ namespace BlockChain
         }
 
 
-        // Сумарна робота ланцюга: кожен блок "коштує" 16^складність
         public BigInteger GetChainWork(List<Block> chain)
         {
             BigInteger totalWork = 0;
@@ -322,30 +319,23 @@ namespace BlockChain
         }
 
 
-        // Заміна поточного ланцюга на довший та "важчий" ланцюг від іншого вузла
         public bool TryReplaceChain(List<Block> newChain)
         {
-            // Новий ланцюг не довший за поточний
+
             if (newChain == null || newChain.Count <= Chain.Count)
                 return false;
-
-            // Genesis-блок має збігатися
             if (newChain[0].Hash != Chain[0].Hash)
                 return false;
 
             var myChainWork = GetChainWork(Chain);
             var newChainWork = GetChainWork(newChain);
 
-            // Новий ланцюг не має більше роботи, ніж поточний
             if (newChainWork <= myChainWork)
                 return false;
 
-            // Новий ланцюг невалідний
             if (!IsChainValid(newChain))
                 return false;
 
-            // Зберігаємо транзакції з поточного ланцюга та Mempool,
-            // які не входять до нового ланцюга
             var newChainTransactionIds = new HashSet<string>(
                 newChain
                     .SelectMany(b => b.Transactions)
@@ -368,10 +358,8 @@ namespace BlockChain
                 Mempool.AddTransaction(transaction);
             }
 
-            // Прибираємо транзакції, які більше не проходять перевірку балансу
             RevalidateMempool();
 
-            // Складність продовжується від останнього блоку нового ланцюга
             _difficulty = Chain[Chain.Count - 1].DifficultyAtMining;
             AdjustDifficulty();
 

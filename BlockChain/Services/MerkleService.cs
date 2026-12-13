@@ -12,7 +12,7 @@ namespace BlockChain.Services
             if (transactions == null || transactions.Count == 0)
                 return string.Empty;
 
-            var transactionHashes = transactions.Select(t => _hashingService.ComputeHash(t.ToRawString())).ToList(); // Розрахунок хешів транзакцій
+            var transactionHashes = transactions.Select(t => _hashingService.ComputeHash(t.ToRawString())).ToList();
 
             while (transactionHashes.Count > 1)
             {
