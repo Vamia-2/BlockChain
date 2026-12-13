@@ -1,7 +1,7 @@
-﻿
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using BlockChain.Models;
 using BlockChain.Services;
 
@@ -284,18 +284,96 @@ namespace BlockChain
 
         public bool IsChainValid()
         {
-            if (Chain == null || Chain.Count == 0)
+            return IsChainValid(Chain);
+        }
+
+
+        // Перевірка довільного ланцюга (власного або отриманого від іншого вузла)
+        public bool IsChainValid(List<Block> chain)
+        {
+            if (chain == null || chain.Count == 0)
                 return false;
 
-            for (int i = 1; i < Chain.Count; i++)
+            for (int i = 1; i < chain.Count; i++)
             {
                 if (!ValidateBlock(
-                    Chain[i],
-                    Chain.Take(i).ToList()))
+                    chain[i],
+                    chain.Take(i).ToList()))
                 {
                     return false;
                 }
             }
+
+            return true;
+        }
+
+
+        // Сумарна робота ланцюга: кожен блок "коштує" 16^складність
+        public BigInteger GetChainWork(List<Block> chain)
+        {
+            BigInteger totalWork = 0;
+
+            foreach (var block in chain)
+            {
+                totalWork += BigInteger.Pow(16, block.DifficultyAtMining);
+            }
+
+            return totalWork;
+        }
+
+
+        // Заміна поточного ланцюга на довший та "важчий" ланцюг від іншого вузла
+        public bool TryReplaceChain(List<Block> newChain)
+        {
+            // Новий ланцюг не довший за поточний
+            if (newChain == null || newChain.Count <= Chain.Count)
+                return false;
+
+            // Genesis-блок має збігатися
+            if (newChain[0].Hash != Chain[0].Hash)
+                return false;
+
+            var myChainWork = GetChainWork(Chain);
+            var newChainWork = GetChainWork(newChain);
+
+            // Новий ланцюг не має більше роботи, ніж поточний
+            if (newChainWork <= myChainWork)
+                return false;
+
+            // Новий ланцюг невалідний
+            if (!IsChainValid(newChain))
+                return false;
+
+            // Зберігаємо транзакції з поточного ланцюга та Mempool,
+            // які не входять до нового ланцюга
+            var newChainTransactionIds = new HashSet<string>(
+                newChain
+                    .SelectMany(b => b.Transactions)
+                    .Select(t => t.Id)
+            );
+
+            var transactions = Mempool.Pending
+                .Concat(Chain.SelectMany(b => b.Transactions))
+                .Where(t => !t.IsCoinbase &&
+                            !newChainTransactionIds.Contains(t.Id))
+                .DistinctBy(t => t.Id)
+                .ToList();
+
+            Chain = new List<Block>(newChain);
+
+            Mempool.RemoveTransactions(Mempool.Pending.ToList());
+
+            foreach (var transaction in transactions)
+            {
+                Mempool.AddTransaction(transaction);
+            }
+
+            // Прибираємо транзакції, які більше не проходять перевірку балансу
+            RevalidateMempool();
+
+            // Складність продовжується від останнього блоку нового ланцюга
+            _difficulty = Chain[Chain.Count - 1].DifficultyAtMining;
+            AdjustDifficulty();
 
             return true;
         }

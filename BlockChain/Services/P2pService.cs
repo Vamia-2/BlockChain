@@ -1,5 +1,4 @@
-﻿
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -64,7 +63,14 @@ namespace BlockChain.Services
 
             using var client = new TcpClient();
 
-            await client.ConnectAsync(ipAddress, port);
+            using var timeout =
+                new CancellationTokenSource(
+                    TimeSpan.FromSeconds(10));
+
+            await client.ConnectAsync(
+                ipAddress,
+                port,
+                timeout.Token);
 
             using var stream = client.GetStream();
 
@@ -76,10 +82,68 @@ namespace BlockChain.Services
                 AutoFlush = true
             };
 
+            using var reader = new StreamReader(
+                stream,
+                Encoding.UTF8,
+                leaveOpen: true);
+
             await writer.WriteLineAsync(jsonData);
+
+            // Вузол може відповісти (наприклад, на GET_CHAIN)
+            string? responseJson =
+                await reader.ReadLineAsync(timeout.Token);
+
+            if (string.IsNullOrWhiteSpace(responseJson))
+                return;
+
+            var responseMessage =
+                JsonSerializer.Deserialize<NetworkMessage>(
+                    responseJson);
+
+            if (responseMessage != null)
+            {
+                ProcessMessage(responseMessage);
+            }
         }
 
- 
+        // Запит ланцюга в усіх відомих вузлів.
+        // Отриманий ланцюг обробляється в ProcessMessage (case "CHAIN").
+        public async Task SyncChainAsync()
+        {
+            List<(string Ip, int Port)> peers;
+
+            lock (_peersLock)
+            {
+                peers = _peers.ToList();
+            }
+
+            if (peers.Count == 0)
+            {
+                Console.WriteLine("No peers registered.");
+                return;
+            }
+
+            foreach (var peer in peers)
+            {
+                try
+                {
+                    Console.WriteLine(
+                        $"Requesting chain from {peer.Ip}:{peer.Port}...");
+
+                    await SendMessageAsync(
+                        "GET_CHAIN",
+                        string.Empty,
+                        peer.Ip,
+                        peer.Port);
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine(
+                        $"Failed to sync with {peer.Ip}:{peer.Port}: " +
+                        ex.Message);
+                }
+            }
+        }
 
         public async Task CheckPeersAsync()
         {
@@ -194,9 +258,8 @@ namespace BlockChain.Services
             }
         }
 
-        private async Task ProcessMessage(
-            NetworkMessage networkMessage,
-            StreamWriter writer)
+        private NetworkMessage? ProcessMessage(
+            NetworkMessage networkMessage)
         {
             switch (networkMessage.Type)
             {
@@ -210,14 +273,9 @@ namespace BlockChain.Services
                             Data = networkMessage.Data
                         };
 
-                        string response =
-                            JsonSerializer.Serialize(pongMessage);
+                        Console.WriteLine("Sending PONG.");
 
-                        await writer.WriteLineAsync(response);
-
-                        Console.WriteLine("Sent PONG.");
-
-                        break;
+                        return pongMessage;
                     }
 
                 case "PONG":
@@ -228,20 +286,33 @@ namespace BlockChain.Services
 
                 case "Block":
                     {
-                        var block =
-                            networkMessage.Data.Deserialize<Block>();
+                        HandleBlock(networkMessage.Data);
+                        break;
+                    }
 
-                        if (block != null)
+                case "GET_CHAIN":
+                    {
+                        Console.WriteLine("Received GET_CHAIN.");
+
+                        JsonElement chainData;
+
+                        lock (_blockChain)
                         {
-                            lock (_blockChain)
-                            {
-                                _blockChain.TryAddBlock(block);
-                            }
-
-                            Console.WriteLine(
-                                $"Received block #{block.Index}");
+                            chainData =
+                                JsonSerializer.SerializeToElement(
+                                    _blockChain.Chain);
                         }
 
+                        return new NetworkMessage
+                        {
+                            Type = "CHAIN",
+                            Data = chainData
+                        };
+                    }
+
+                case "CHAIN":
+                    {
+                        HandleChain(networkMessage.Data);
                         break;
                     }
 
@@ -253,6 +324,45 @@ namespace BlockChain.Services
                         break;
                     }
             }
+
+            return null;
+        }
+
+        private void HandleBlock(JsonElement data)
+        {
+            var block = data.Deserialize<Block>();
+
+            if (block == null)
+                return;
+
+            lock (_blockChain)
+            {
+                _blockChain.TryAddBlock(block);
+            }
+
+            Console.WriteLine(
+                $"Received block #{block.Index}");
+        }
+
+        private void HandleChain(JsonElement data)
+        {
+            var newChain = data.Deserialize<List<Block>>();
+
+            if (newChain == null)
+                return;
+
+            bool replaced;
+
+            lock (_blockChain)
+            {
+                replaced = _blockChain.TryReplaceChain(newChain);
+            }
+
+            Console.WriteLine(
+                replaced
+                    ? $"Chain replaced with a longer chain ({newChain.Count} blocks)."
+                    : "Received chain was not accepted " +
+                      "(not longer, not enough work, or invalid).");
         }
 
         private async Task HandleClientAsync(TcpClient client)
@@ -287,7 +397,13 @@ namespace BlockChain.Services
 
                     if (message != null)
                     {
-                        await ProcessMessage(message, writer);
+                        var response = ProcessMessage(message);
+
+                        if (response != null)
+                        {
+                            await writer.WriteLineAsync(
+                                JsonSerializer.Serialize(response));
+                        }
                     }
                 }
                 catch (Exception ex)

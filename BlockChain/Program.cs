@@ -91,6 +91,7 @@ while (true)
     Console.WriteLine("9. Economy Audit");
     Console.WriteLine("10. Check Peers");
     Console.WriteLine("11. Mining Statistics");   // НОВЕ
+    Console.WriteLine("12. Sync Chain");
     Console.WriteLine("0. Exit");
 
     Console.Write("\nChoose option: ");
@@ -313,6 +314,10 @@ while (true)
                 blockChainService.PrintMiningStatistics();
                 break;
             }
+
+        case "12":
+            await p2pService.SyncChainAsync();
+            break;
 
         case "0":
             {
