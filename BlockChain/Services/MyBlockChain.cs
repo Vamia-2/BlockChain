@@ -679,7 +679,7 @@ namespace BlockChain
             Console.WriteLine($"Сума балансів усіх гаманців:           {report.TotalWalletBalances}");
             Console.WriteLine($"Загальна сума сплачених комісій:        {report.TotalFeesPaid}");
             Console.WriteLine($"Створено монет майнінгом (без комісій): {report.TotalMinedCoins}");
-
+             
             bool isBalanced =
                 report.TotalWalletBalances == report.TotalMinedCoins;
 

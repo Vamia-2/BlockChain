@@ -2,13 +2,20 @@
 using BlockChain;
 using BlockChain.Models;
 using BlockChain.Services;
+
 Console.OutputEncoding = Encoding.UTF8;
 Console.InputEncoding = Encoding.UTF8;
+
 var blockChainService = new MyBlockChain();
 var displayService = new DisplayService();
 var transactionService = new TransactionService();
 var balanceService = new BalanceService();
 var walletService = new WalletService();
+
+var ticketOrderService = new TicketOrderService(
+    blockChainService,
+    transactionService
+);
 
 int port;
 
@@ -41,9 +48,7 @@ while (true)
     Console.WriteLine("Некоректний порт. Спробуйте ще раз.");
 }
 
-
 var p2pService = new P2pService(blockChainService, port);
-
 
 p2pService.AddPeer("127.0.0.1", otherPort);
 
@@ -76,7 +81,6 @@ var wallets = new List<Wallet>
     charliewallet
 };
 
-
 while (true)
 {
     Console.WriteLine("\n========== BLOCKCHAIN MENU ==========");
@@ -92,6 +96,8 @@ while (true)
     Console.WriteLine("10. Check Peers");
     Console.WriteLine("11. Mining Statistics");
     Console.WriteLine("12. Sync Chain");
+    Console.WriteLine("13. Ticket Orders Demo");
+    Console.WriteLine("14. Check Orders");
     Console.WriteLine("0. Exit");
 
     Console.Write("\nChoose option: ");
@@ -100,7 +106,6 @@ while (true)
 
     switch (enter)
     {
-
         case "1":
             {
                 blockChainService.Mempool.RemoveExpiredTransactions();
@@ -196,7 +201,6 @@ while (true)
                 break;
             }
 
-
         case "2":
             {
                 Console.WriteLine(
@@ -231,13 +235,11 @@ while (true)
                 break;
             }
 
-
         case "3":
             {
                 displayService.DisplayChain(blockChainService);
                 break;
             }
-
 
         case "4":
             {
@@ -248,7 +250,6 @@ while (true)
 
                 break;
             }
-
 
         case "5":
             {
@@ -273,7 +274,6 @@ while (true)
                 break;
             }
 
-
         case "6":
             {
                 bool isValid =
@@ -285,13 +285,11 @@ while (true)
                 break;
             }
 
-
         case "7":
             {
                 blockChainService.PrintDifficultyHistory();
                 break;
             }
-
 
         case "8":
             {
@@ -299,15 +297,17 @@ while (true)
                 break;
             }
 
-
         case "9":
             {
                 blockChainService.AuditEconomy(wallets);
                 break;
             }
+
         case "10":
-            await p2pService.CheckPeersAsync();
-            break;
+            {
+                await p2pService.CheckPeersAsync();
+                break;
+            }
 
         case "11":
             {
@@ -316,8 +316,116 @@ while (true)
             }
 
         case "12":
-            await p2pService.SyncChainAsync();
-            break;
+            {
+                await p2pService.SyncChainAsync();
+                break;
+            }
+
+        case "13":
+            {
+                if (ticketOrderService.Orders.Count > 0)
+                {
+                    Console.WriteLine(
+                        "Демонстрацію вже виконано. " +
+                        "Для перевірки замовлень виберіть пункт 14.");
+
+                    break;
+                }
+
+                const decimal ticketPrice = 4m;
+                const decimal transactionFee = 0.5m;
+
+                try
+                {
+                    Console.WriteLine(
+                        "\n========== TICKET ORDERS DEMO ==========");
+
+                    var fundingBlock =
+                        blockChainService.MineBlock(
+                            charliewallet.Address
+                        );
+
+                    Console.WriteLine(
+                        $"Створено блок #{fundingBlock.Index}.");
+
+                    await p2pService.SendBroadcastAsync(
+                        "Block",
+                        fundingBlock
+                    );
+
+
+                    var firstOrder = ticketOrderService.CreateOrder(
+                        ticketPrice,
+                        transactionFee,
+                        charliewallet,
+                        bobwallet
+                    );
+
+                    var firstPaymentBlock =
+                        blockChainService.MineBlock(
+                            charliewallet.Address
+                        );
+
+                    Console.WriteLine(
+                        $"Платіж першого замовлення потрапив у блок " +
+                        $"#{firstPaymentBlock.Index}.");
+
+                    await p2pService.SendBroadcastAsync(
+                        "Block",
+                        firstPaymentBlock
+                    );
+
+
+                    var secondOrder = ticketOrderService.CreateOrder(
+                        ticketPrice,
+                        transactionFee,
+                        charliewallet,
+                        bobwallet
+                    );
+
+
+                    ticketOrderService.CheckOrders();
+
+                    var secondPaymentBlock =
+                        blockChainService.MineBlock(
+                            charliewallet.Address
+                        );
+
+                    Console.WriteLine(
+                        $"Другий платіж потрапив у блок " +
+                        $"#{secondPaymentBlock.Index}.");
+
+                    await p2pService.SendBroadcastAsync(
+                        "Block",
+                        secondPaymentBlock
+                    );
+
+                    ticketOrderService.CheckOrders();
+
+                    blockChainService.AuditEconomy(wallets);
+
+                    Console.WriteLine(
+                        "\n========== DEMO FINISHED ==========");
+
+                    Console.WriteLine(
+                        $"Перше замовлення: {firstOrder.TicketNumber}");
+
+                    Console.WriteLine(
+                        $"Друге замовлення: {secondOrder.TicketNumber}");
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine(
+                        $"\nПомилка демонстрації: {ex.Message}");
+                }
+
+                break;
+            }
+        case "14":
+            {
+                ticketOrderService.CheckOrders();
+                break;
+            }
 
         case "0":
             {
