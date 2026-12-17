@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿
+using System.Text;
 using BlockChain;
 using BlockChain.Models;
 using BlockChain.Services;
@@ -185,6 +186,16 @@ while (true)
                     {
                         Console.WriteLine(
                             "Transaction added to Mempool!");
+
+                        Console.WriteLine($"TxId: {tx.Id}");
+
+                        Console.WriteLine(
+                            "Надсилаємо транзакцію іншим вузлам...");
+
+                        await p2pService.SendBroadcastAsync(
+                            "TRANSACTION",
+                            tx
+                        );
                     }
                     else
                     {
@@ -353,7 +364,6 @@ while (true)
                         fundingBlock
                     );
 
-
                     var firstOrder = ticketOrderService.CreateOrder(
                         ticketPrice,
                         transactionFee,
@@ -375,14 +385,12 @@ while (true)
                         firstPaymentBlock
                     );
 
-
                     var secondOrder = ticketOrderService.CreateOrder(
                         ticketPrice,
                         transactionFee,
                         charliewallet,
                         bobwallet
                     );
-
 
                     ticketOrderService.CheckOrders();
 
@@ -421,6 +429,7 @@ while (true)
 
                 break;
             }
+
         case "14":
             {
                 ticketOrderService.CheckOrders();
