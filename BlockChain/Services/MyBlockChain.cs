@@ -24,7 +24,7 @@ namespace BlockChain
         public readonly decimal _targetBlockTime = 2;
         public readonly int _adjustEveryNBlocks = 2;
         private readonly decimal _miningReward = 10;
-        private readonly int _maxTransactionsPerBlock = 5;
+        private readonly int _maxTransactionsPerBlock = 4;
 
         public MyBlockChain()
         {
@@ -86,7 +86,7 @@ namespace BlockChain
             }
 
             var pendingTransactions =
-                Mempool.PeekTransactions(_maxTransactionsPerBlock);
+                Mempool.PeekTransactions(_maxTransactionsPerBlock - 1);
 
             var totalFee = pendingTransactions.Sum(tx => tx.Fee);
 
@@ -159,6 +159,39 @@ namespace BlockChain
             return _balanceService.GetBalance(address, Chain);
         }
 
+        public bool VerifyTransactionInChain(string txId)
+        {
+            if (string.IsNullOrWhiteSpace(txId))
+                return false;
+
+            foreach (var block in Chain)
+            {
+                if (block.Transactions == null)
+                    continue;
+
+                int transactionIndex = block.Transactions.FindIndex(
+                    t => t.Id == txId
+                );
+
+                if (transactionIndex == -1)
+                    continue;
+
+                var proof = _merkleService.BuildProof(
+                    block.Transactions,
+                    transactionIndex
+                );
+
+                var transaction = block.Transactions[transactionIndex];
+
+                return _merkleService.VerifyProof(
+                    transaction,
+                    proof,
+                    block.MerkleRoot
+                );
+            }
+
+            return false;
+        }
 
         private void AdjustDifficulty()
         {
@@ -373,7 +406,7 @@ namespace BlockChain
         {
             if (transactions == null ||
                 transactions.Count == 0 ||
-                transactions.Count > _maxTransactionsPerBlock + 1 ||
+                transactions.Count > _maxTransactionsPerBlock ||
                 transactions.Any(t => t == null))
             {
                 return false;
